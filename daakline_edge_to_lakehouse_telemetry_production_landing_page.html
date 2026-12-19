@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daakline — Edge-to-Lakehouse Telemetry Pipelines for IoT, EV, IIoT & Logistics</title>
+  <meta name="description" content="Stream millions of MQTT & Protobuf device events straight to your own Apache Iceberg lakehouse with Rust & Arrow micro-batching. Outbound-Only BYOC with zero vendor lock-in." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090B10',
+            slateCard: '#11151F',
+            slateElevated: '#161C2A',
+            borderHairline: '#1E293B',
+            cyanPulse: '#38BDF8',
+            emeraldCommit: '#10B981',
+            amberSchema: '#F59E0B',
+            roseDanger: '#F43F5E',
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090B10;
+      color: #F8FAFC;
+      overflow-x: hidden;
+    }
+
+    .bg-grid-pattern {
+      background-size: 36px 36px;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    }
+
+    @keyframes subtleGlow {
+      0%, 100% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.14); }
+      50% { box-shadow: 0 0 28px rgba(56, 189, 248, 0.30); }
+    }
+
+    .active-node-glow {
+      animation: subtleGlow 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyanPulse/30 selection:text-cyanPulse">
+
+  <!-- ===================================================================== -->
+  <!-- 1. STICKY NAVIGATION HEADER                                           -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-md border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="#" class="flex items-center gap-3 group shrink-0">
+        <!-- Crisp Daakline SVG Logo -->
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyanPulse/20 to-emeraldCommit/15 border border-cyanPulse/40 flex items-center justify-center text-cyanPulse group-hover:scale-105 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 17l5-5-5-5" />
+            <path d="M11 17l5-5-5-5" stroke="#10B981" />
+            <path d="M18 12h2" />
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-xl tracking-tight text-white">Daakline</span>
+            <span class="hidden sm:inline-block font-mono text-[11px] px-1.5 py-0.5 rounded bg-slateCard border border-borderHairline text-slate-400">daakline.in</span>
+          </div>
+          <span class="text-[11px] text-slate-400 hidden sm:block leading-none mt-0.5">Edge-to-Iceberg Telemetry Pipelines</span>
+        </div>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-300">
+        <a href="#architecture" class="hover:text-cyanPulse transition">Architecture</a>
+        <a href="#verticals" class="hover:text-cyanPulse transition">Verticals</a>
+        <a href="#deployment" class="hover:text-cyanPulse transition">Deployment</a>
+        <a href="#sandbox" class="hover:text-cyanPulse transition flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emeraldCommit animate-pulse"></span>
+          Live Demo
+        </a>
+        <a href="#faq" class="hover:text-cyanPulse transition">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <button onclick="openDemoModal()" class="px-4 py-2 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-semibold text-xs sm:text-sm shadow-lg shadow-cyanPulse/20 transition cursor-pointer">
+          Book Architecture Demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 2. HERO SECTION (ABOVE THE FOLD)                                      -->
+  <!-- ===================================================================== -->
+  <section class="relative pt-14 pb-16 lg:pt-24 lg:pb-24 bg-grid-pattern border-b border-borderHairline overflow-hidden">
+    <div class="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[780px] h-[380px] bg-cyanPulse/10 blur-[120px] rounded-full"></div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <!-- Left 7 Cols: Value Proposition, CTAs, CLI & Impact Metrics -->
+        <div class="lg:col-span-7 space-y-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slateCard border border-borderHairline text-xs font-mono text-cyanPulse">
+            <span class="w-2 h-2 rounded-full bg-emeraldCommit animate-ping"></span>
+            <span>Edge-to-Lakehouse Telemetry • Built in Rust</span>
+          </div>
+
+          <h1 class="font-extrabold text-4xl sm:text-5xl lg:text-[52px] tracking-tight text-white leading-[1.1]">
+            Stream Millions of Device Events Straight to Your Own <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyanPulse to-emeraldCommit">Iceberg Lakehouse</span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+            High-throughput MQTT &amp; Protobuf ingestion with micro-batching in Rust &amp; Arrow. Deploy in our cloud, your VPC (Outbound-Only BYOC), or air-gapped on-prem—with zero vendor lock-in.
+          </p>
+
+          <!-- Primary & Secondary Actions -->
+          <div class="flex flex-wrap items-center gap-3.5 pt-1">
+            <button onclick="openDemoModal()" class="px-6 py-3.5 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-bold text-sm sm:text-base shadow-xl shadow-cyanPulse/20 transition cursor-pointer">
+              Book Architecture Demo
+            </button>
+            <a href="#sandbox" class="px-5 py-3.5 rounded-xl bg-slateCard hover:bg-slateElevated border border-borderHairline text-white font-semibold text-sm sm:text-base transition inline-flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emeraldCommit"></span>
+              <span>Try Live Sandbox</span>
+            </a>
+          </div>
+
+          <!-- Quickstart CLI Snippet Box -->
+          <div class="max-w-xl pt-1">
+            <div class="px-4 py-3 rounded-xl bg-slateCard/95 border border-borderHairline font-mono text-xs text-slate-200 flex items-center justify-between gap-4 shadow-lg">
+              <div class="flex items-center gap-2 overflow-x-auto">
+                <span class="text-emeraldCommit select-none">$</span>
+                <code id="hero-docker-cmd" class="whitespace-nowrap">docker compose -f daakline-core.yml up -d</code>
+              </div>
+              <button onclick="copyCommand('hero-docker-cmd', this)" class="px-2.5 py-1 rounded-lg bg-slateElevated hover:bg-slate-700 text-cyanPulse text-[11px] font-semibold transition cursor-pointer shrink-0">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Quantified Impact Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3">
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-cyanPulse text-lg sm:text-xl">1M+ msg/s</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Sustained MQTT &amp; Protobuf</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-emeraldCommit text-lg sm:text-xl">&lt;15ms ingest</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Edge broker to WAL p99</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-amberSchema text-lg sm:text-xl">100% Open</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Native Apache Iceberg</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-white text-lg sm:text-xl">0 Raw Egress</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Outbound-Only BYOC</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: Sovereign BYOC Topology Blueprint -->
+        <div class="lg:col-span-5">
+          <div class="rounded-2xl bg-slateCard border border-borderHairline p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-borderHairline">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-roseDanger"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amberSchema"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emeraldCommit"></span>
+                <span class="font-mono text-xs text-slate-400 ml-1.5">byoc-vpc-topology.yaml</span>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30">
+                SOVEREIGN VPC
+              </span>
+            </div>
+
+            <div class="space-y-3 font-mono text-xs">
+              <div class="p-3.5 rounded-xl bg-obsidian border border-borderHairline flex items-center justify-between">
+                <div>
+                  <div class="text-amberSchema font-bold">FIELD DEVICES &amp; GATEWAYS</div>
+                  <div class="text-slate-400 text-[11px] mt-0.5">EV BMS • Factory PLCs • Reefer Pods</div>
+                </div>
+                <span class="px-2 py-1 rounded bg-amberSchema/10 text-amberSchema text-[11px]">mTLS + Protobuf</span>
+              </div>
+
+              <div class="flex items-center justify-center gap-2 text-cyanPulse text-[11px]">
+                <span>▼</span>
+                <span>MQTT QoS-1 / 78% Bandwidth Reduction</span>
+                <span>▼</span>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slateElevated/90 border border-cyanPulse/40 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-cyanPulse font-bold">CUSTOMER VPC (AWS / GCP / AZURE)</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse">DATA STAYS LOCAL</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <div class="p-2.5 rounded-lg bg-obsidian border border-borderHairline">
+                    <div class="text-white font-semibold">EMQX + Redpanda</div>
+                    <div class="text-slate-400 text-[10px] mt-0.5">Partitioned WAL Buffer</div>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-obsidian border border-borderHairline">
+                    <div class="text-white font-semibold">Rust Arrow Worker</div>
+                    <div class="text-slate-400 text-[10px] mt-0.5">Zero-Copy Micro-Batch</div>
+                  </div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-emeraldCommit/10 border border-emeraldCommit/35 flex items-center justify-between">
+                  <div>
+                    <div class="text-emeraldCommit font-bold">S3 / GCS Apache Iceberg</div>
+                    <div class="text-slate-300 text-[10px]">Partitioned Parquet + REST Catalog</div>
+                  </div>
+                  <span class="text-emeraldCommit font-bold">ACID ✓</span>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-obsidian/80 border border-dashed border-slate-700 text-[11px] text-slate-400">
+                <span>Outbound-Only Control Plane (HTTPS 443)</span>
+                <span class="text-emeraldCommit">0 Inbound Ports</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ecosystem Strip: Edge Targets -> Query Engines -->
+      <div class="mt-14 pt-8 border-t border-borderHairline grid grid-cols-1 lg:grid-cols-11 gap-4 items-center">
+        <div class="lg:col-span-5 p-4 rounded-2xl bg-slateCard/70 border border-borderHairline">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-amberSchema mb-3 flex items-center justify-between">
+            <span>Edge Targets</span>
+            <span class="text-slate-500">C / Rust / Python SDKs</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">ESP32 / RTOS</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Embedded Linux</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">CAN-Bus / OBD-II</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">PLC / Modbus</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Android Automotive</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-1 flex flex-col items-center justify-center py-1">
+          <div class="w-10 h-10 rounded-full bg-cyanPulse/15 border border-cyanPulse/40 text-cyanPulse flex items-center justify-center font-mono font-bold text-sm">
+            →
+          </div>
+          <span class="font-mono text-[10px] text-slate-400 mt-1">Iceberg v2</span>
+        </div>
+
+        <div class="lg:col-span-5 p-4 rounded-2xl bg-slateCard/70 border border-borderHairline">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-emeraldCommit mb-3 flex items-center justify-between">
+            <span>Query Engines</span>
+            <span class="text-slate-500">Open Parquet + REST Catalog</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">DuckDB</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Trino</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Apache Spark</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Snowflake</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">ClickHouse</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 3. INTERACTIVE 5-STAGE TELEMETRY PIPELINE (#architecture)             -->
+  <!-- ===================================================================== -->
+  <section id="architecture" class="py-20 border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Architecture</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          Interactive 5-stage telemetry pipeline.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          Click any stage below to inspect throughput specs, latency profile, memory footprint, and wire-level payloads from edge socket to SQL query.
+        </p>
+      </div>
+
+      <!-- 5 Horizontal Clickable Stage Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        <button onclick="selectPipelineStage(0)" id="stage-btn-0" class="stage-card text-left p-4 rounded-2xl bg-slateElevated border-2 border-cyanPulse active-node-glow transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema font-mono font-bold text-xs">01</span>
+              <span class="font-mono text-xs text-amberSchema">1.2M pkt/s</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Edge MQTT</h3>
+            <p class="text-xs text-slate-400 mt-1">EMQX HA + mTLS + Protobuf binary frames</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Latency</span>
+            <span class="text-amberSchema font-semibold">11.4 ms</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(1)" id="stage-btn-1" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse font-mono font-bold text-xs">02</span>
+              <span class="font-mono text-xs text-cyanPulse">1.2M msg/s</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Redpanda</h3>
+            <p class="text-xs text-slate-400 mt-1">Zero-JVM partitioned WAL &amp; replay buffer</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Latency</span>
+            <span class="text-cyanPulse font-semibold">3.2 ms</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(2)" id="stage-btn-2" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse font-mono font-bold text-xs">03</span>
+              <span class="font-mono text-xs text-cyanPulse">42 MB RAM</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Rust + Arrow</h3>
+            <p class="text-xs text-slate-400 mt-1">Zero-GC columnar micro-batching &amp; Zstd</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Batch Window</span>
+            <span class="text-cyanPulse font-semibold">1.5 sec</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(3)" id="stage-btn-3" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit font-mono font-bold text-xs">04</span>
+              <span class="font-mono text-xs text-emeraldCommit">128MB Files</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Apache Iceberg</h3>
+            <p class="text-xs text-slate-400 mt-1">ACID commits, schema evolution &amp; compaction</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Catalog</span>
+            <span class="text-emeraldCommit font-semibold">Polaris REST</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(4)" id="stage-btn-4" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit font-mono font-bold text-xs">05</span>
+              <span class="font-mono text-xs text-emeraldCommit">&lt;180 ms</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">SQL &amp; Alerts</h3>
+            <p class="text-xs text-slate-400 mt-1">Sub-second anomaly rules &amp; BI queries</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Engines</span>
+            <span class="text-emeraldCommit font-semibold">DuckDB / Trino</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Detailed Stage Inspector Panel -->
+      <div class="rounded-2xl bg-slateCard border border-borderHairline p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-5 space-y-3">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-cyanPulse/10 border border-cyanPulse/30 font-mono text-xs text-cyanPulse" id="stage-badge">
+            STAGE 01 OF 05 • EDGE INGESTION
+          </div>
+          <h3 id="stage-title" class="font-bold text-2xl text-white">
+            Edge MQTT &amp; mTLS Protobuf Ingestion
+          </h3>
+          <p id="stage-desc" class="text-sm text-slate-300 leading-relaxed">
+            Devices authenticate via per-device X.509 certificates over TLS 1.3 and publish compact Protobuf frames. Embedded edge SDKs buffer telemetry locally on flash storage during cellular dropouts and flush automatically on reconnect.
+          </p>
+          <div class="grid grid-cols-3 gap-2.5 pt-2">
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Throughput</div>
+              <div id="stage-stat-1" class="font-mono font-bold text-sm text-cyanPulse mt-0.5">1.2M pkt/s</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Footprint</div>
+              <div id="stage-stat-2" class="font-mono font-bold text-sm text-emeraldCommit mt-0.5">14 KB SDK</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Guarantee</div>
+              <div id="stage-stat-3" class="font-mono font-bold text-sm text-amberSchema mt-0.5">MQTT QoS 1</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7">
+          <div class="rounded-xl bg-obsidian border border-borderHairline overflow-hidden">
+            <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+              <span id="stage-code-header" class="font-mono text-xs text-cyanPulse font-semibold">wire_frame_inspection.log</span>
+              <span id="stage-code-tag" class="font-mono text-[11px] text-slate-400">Binary Protobuf • 46 Bytes</span>
+            </div>
+            <pre id="stage-code-body" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed">TOPIC:   tenants/ev_fleet_in/v1/telemetry/vin_MH12EV9041
+TLS:     TLSv1.3 • Cipher: TLS_AES_128_GCM_SHA256 • Cert: CN=vin_MH12EV9041
+PAYLOAD: [08 A4 92 01 12 0E 76 69 6E 5F 4D 48 31 32 45 56 39 30 34 31 1D 66 66 A4 42]
+SAVINGS: 46 bytes Protobuf vs 318 bytes JSON (-85.5% cellular data cost)</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 4. INTERACTIVE 4-VERTICAL SOLUTION GRID (#verticals)                  -->
+  <!-- ===================================================================== -->
+  <section id="verticals" class="py-20 border-b border-borderHairline bg-slateCard/25">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-wider text-emeraldCommit">Solutions by Vertical</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          One lakehouse engine. Tailored to your fleet or factory.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          Select a vertical below to inspect its business outcome, `.proto` schema, Apache Iceberg SQL query, and live threshold alert.
+        </p>
+      </div>
+
+      <!-- 4-Card Interactive Vertical Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <!-- Card 1: EV & Connected Mobility -->
+        <button onclick="selectVertical('ev')" id="vert-card-ev" class="vert-card text-left p-5 rounded-2xl bg-slateElevated border-2 border-cyanPulse active-node-glow transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-cyanPulse/15 border border-cyanPulse/40 text-cyanPulse flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse">CAN / BMS</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">EV &amp; Connected Mobility</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              High-frequency CAN-bus telemetry, cell-level BMS thermal diagnostics, and state-of-health SQL analytics across 2W, 3W, and commercial EV fleets.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-cyanPulse">
+            <span>Inspect EV Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 2: Industrial IoT -->
+        <button onclick="selectVertical('iiot')" id="vert-card-iiot" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-amberSchema/15 border border-amberSchema/40 text-amberSchema flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema">OPC-UA / PLC</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">Industrial IoT</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Sub-second CNC vibration, spindle current, and Modbus/OPC-UA factory floor streams with air-gapped on-premise lakehouse support.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect IIoT Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 3: Logistics & Cold-Chain -->
+        <button onclick="selectVertical('logistics')" id="vert-card-logistics" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-emeraldCommit/15 border border-emeraldCommit/40 text-emeraldCommit flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit">GPS / BLE</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">Logistics &amp; Cold-Chain</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Continuous reefer container temperature compliance, geofence dwell times, and route SLA auditing across millions of shipments.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect Logistics Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 4: General IoT -->
+        <button onclick="selectVertical('iot')" id="vert-card-iot" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/40 text-purple-300 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">10M+ NODES</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">General IoT</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Smart meters, solar inverters, and consumer appliances compacted cleanly into Iceberg—eliminating the Parquet small-files problem.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect IoT Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Split Inspection Panel -->
+      <div class="rounded-2xl bg-slateCard border border-borderHairline p-5 sm:p-6 shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-borderHairline">
+          <div>
+            <span id="vert-inspector-tag" class="font-mono text-xs text-cyanPulse uppercase tracking-wider">EV &amp; CONNECTED MOBILITY</span>
+            <h3 id="vert-inspector-headline" class="font-bold text-xl text-white mt-0.5">
+              High-Frequency Battery Pack &amp; Motor Controller Telemetry
+            </h3>
+          </div>
+          <div id="vert-kpi-pill" class="font-mono text-xs px-3 py-1.5 rounded-lg bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30">
+            ● Outcome: 42% faster thermal runaway detection
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left 5 Cols: Protobuf Schema -->
+          <div class="lg:col-span-5 rounded-xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+            <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+              <span id="vert-proto-filename" class="font-mono text-xs text-amberSchema font-semibold">ev_bms_frame.proto</span>
+              <span class="font-mono text-[10px] text-slate-400">AUTO-MAPPED TO ICEBERG</span>
+            </div>
+            <pre id="vert-proto-code" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed flex-1">syntax = "proto3";
+package telemetry.ev.v1;
+
+message BmsFrame {
+  string vehicle_vin = 1;
+  int64  event_ts_ms = 2;
+  float  soc_percent = 3;
+  float  pack_voltage_v = 4;
+  float  max_cell_temp_c = 5;
+  int32  motor_rpm = 6;
+}</pre>
+          </div>
+
+          <!-- Right 7 Cols: Iceberg SQL + Threshold Alert Card -->
+          <div class="lg:col-span-7 flex flex-col gap-4">
+            <div class="rounded-xl bg-obsidian border border-borderHairline overflow-hidden">
+              <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+                <span id="vert-sql-filename" class="font-mono text-xs text-cyanPulse font-semibold">iceberg.ev_fleet.bms_telemetry_v2</span>
+                <span class="font-mono text-[10px] text-emeraldCommit">PARTITIONED BY (days(event_ts), bucket(16, vehicle_vin))</span>
+              </div>
+              <pre id="vert-sql-code" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed">SELECT vehicle_vin,
+       ROUND(AVG(max_cell_temp_c), 2) AS avg_temp_c,
+       MIN(soc_percent) AS min_soc
+FROM iceberg.ev_fleet.bms_telemetry_v2
+WHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '15' MINUTE
+GROUP BY vehicle_vin
+HAVING MAX(max_cell_temp_c) > 46.5;</pre>
+            </div>
+
+            <div class="p-4 rounded-xl bg-roseDanger/10 border border-roseDanger/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="w-2.5 h-2.5 rounded-full bg-roseDanger animate-ping mt-1.5 shrink-0"></span>
+                <div>
+                  <div id="vert-alert-title" class="font-mono text-xs font-bold text-roseDanger">
+                    ALERT TRIGGERED • CELL THERMAL GRADIENT EXCEEDED
+                  </div>
+                  <p id="vert-alert-desc" class="text-xs text-slate-200 mt-0.5">
+                    VIN <span class="font-mono text-white">MH12EV9041</span> reported <span class="font-mono text-amberSchema">48.2°C</span> max cell temp during fast-charging. Webhook dispatched to Fleet Ops &amp; BMS derating command queued.
+                  </p>
+                </div>
+              </div>
+              <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-obsidian border border-roseDanger/40 text-roseDanger shrink-0">
+                P99: 420ms
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 5. 3-COLUMN DEPLOYMENT & DATA SOVEREIGNTY GRID (#deployment)          -->
+  <!-- ===================================================================== -->
+  <section id="deployment" class="py-20 border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Deployment &amp; Data Sovereignty</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          Your cloud. Your S3 buckets. Zero raw data egress.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          Start in our managed cloud for rapid prototyping, deploy into your own AWS/GCP/Azure VPC via Outbound-Only BYOC, or run air-gapped on factory bare-metal.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Managed Cloud -->
+        <div class="p-6 rounded-2xl bg-slateCard border border-borderHairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-slateElevated text-slate-300 border border-borderHairline">FASTEST START</span>
+              <span class="font-mono text-xs text-slate-400">Multi-Region SaaS</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Managed Cloud</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              Fully hosted EMQX, Redpanda, and Rust workers with instant Iceberg catalog provisioning. Ideal for early pilots and rapid validation.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-300 font-mono">
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Control plane: Daakline Cloud</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Raw data: Dedicated tenant bucket</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Export Parquet tables anytime</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Fit: Prototyping &amp; small fleets</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-slateElevated hover:bg-slate-700 border border-borderHairline text-white font-semibold text-xs transition cursor-pointer">
+              Request Managed Pilot
+            </button>
+          </div>
+        </div>
+
+        <!-- Outbound-Only BYOC (Recommended) -->
+        <div class="p-6 rounded-2xl bg-slateElevated border-2 border-emeraldCommit shadow-2xl shadow-emeraldCommit/10 flex flex-col justify-between relative">
+          <div class="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emeraldCommit text-obsidian font-mono font-bold text-[11px]">
+            Recommended
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30">ZERO EGRESS</span>
+              <span class="font-mono text-xs text-emeraldCommit">AWS • GCP • Azure</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Outbound-Only BYOC</h3>
+            <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+              The entire data plane runs inside your VPC via Terraform/Helm. Your agent polls outbound over HTTPS 443 for config &amp; upgrades—zero inbound ports.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-200 font-mono">
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Control plane: Outbound HTTPS 443</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Raw data: Strictly in your VPC S3/GCS</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Egress: 0 bytes raw telemetry egress</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Fit: SOC2 / ISO-27001 / DPDP</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-emeraldCommit hover:bg-emerald-400 text-obsidian font-bold text-xs transition cursor-pointer">
+              Request BYOC Terraform Blueprint
+            </button>
+          </div>
+        </div>
+
+        <!-- Air-Gapped On-Prem -->
+        <div class="p-6 rounded-2xl bg-slateCard border border-borderHairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-amberSchema/15 text-amberSchema border border-amberSchema/30">AIR-GAPPED</span>
+              <span class="font-mono text-xs text-slate-400">Bare-Metal / K8s</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Air-Gapped On-Prem</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              Built for automotive plants, defense-adjacent manufacturing, and sovereign utilities requiring offline operation with local MinIO object storage.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-300 font-mono">
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Control plane: Local on-prem CLI</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Raw data: Local MinIO / Ceph cluster</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Egress: Zero external internet</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Fit: Sovereign &amp; regulated plants</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-slateElevated hover:bg-slate-700 border border-borderHairline text-white font-semibold text-xs transition cursor-pointer">
+              Talk to Solutions Engineering
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 6. INTERACTIVE END-TO-END DEVICE -> SQL SANDBOX (#sandbox)            -->
+  <!-- ===================================================================== -->
+  <section id="sandbox" class="py-20 border-b border-borderHairline bg-slateCard/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-wider text-emeraldCommit">Live Demo Sandbox</span>
+          <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+            Device → Rust Arrow → Iceberg SQL
+          </h2>
+          <p class="text-slate-400 text-sm mt-1.5">
+            Emit simulated device telemetry packets to watch the in-memory Apache Arrow buffer flush ACID snapshots directly into the Iceberg SQL table.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button onclick="emitPackets(5)" class="px-4 py-2.5 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-mono font-bold text-xs shadow-lg shadow-cyanPulse/20 transition cursor-pointer">
+            + Emit 5 Device Packets
+          </button>
+          <button onclick="toggleAutoStream()" id="auto-stream-btn" class="px-4 py-2.5 rounded-xl bg-slateCard hover:bg-slateElevated border border-borderHairline text-emeraldCommit font-mono font-semibold text-xs transition inline-flex items-center gap-2 cursor-pointer">
+            <span id="auto-stream-dot" class="w-2 h-2 rounded-full bg-emeraldCommit"></span>
+            <span id="auto-stream-label">Start Auto-Stream</span>
+          </button>
+          <button onclick="forceFlushBuffer()" class="px-3.5 py-2.5 rounded-xl bg-obsidian hover:bg-slateElevated border border-borderHairline text-slate-300 font-mono text-xs transition cursor-pointer">
+            Flush Arrow Batch
+          </button>
+        </div>
+      </div>
+
+      <!-- Rust Arrow Micro-Batcher Buffer Progress Bar -->
+      <div class="mb-6 p-4 rounded-2xl bg-slateCard border border-borderHairline">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 font-mono text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-cyanPulse font-bold">RUST ARROW RING BUFFER</span>
+            <span class="text-slate-400">(Auto-commits to Iceberg every 10 records)</span>
+          </div>
+          <div class="flex items-center gap-4">
+            <span class="text-slate-300">Buffered: <strong id="buffer-count" class="text-amberSchema">0 / 10</strong></span>
+            <span class="text-slate-300">Snapshots: <strong id="snapshot-count" class="text-emeraldCommit">1</strong></span>
+            <span class="text-slate-300">Committed Rows: <strong id="committed-row-count" class="text-white">3</strong></span>
+          </div>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-obsidian overflow-hidden border border-borderHairline">
+          <div id="buffer-progress-bar" class="h-full bg-gradient-to-r from-cyanPulse to-emeraldCommit transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Split Screen: Incoming Events | Committed Iceberg SQL Table -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 rounded-2xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+          <div class="px-4 py-3 bg-slateCard border-b border-borderHairline flex items-center justify-between">
+            <span class="font-mono text-xs text-amberSchema font-semibold">1. INCOMING MQTT / PROTOBUF STREAM</span>
+            <span id="total-ingested-badge" class="font-mono text-[11px] text-slate-400">Frames: 3</span>
+          </div>
+          <div id="raw-stream-log" class="p-4 font-mono text-xs space-y-2.5 max-h-[340px] overflow-y-auto">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 rounded-2xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+          <div class="px-4 py-3 bg-slateCard border-b border-borderHairline flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs text-emeraldCommit font-semibold">2. ICEBERG SQL TABLE (SELECT * FROM telemetry_live LIMIT 8)</span>
+            <span id="latest-snapshot-id" class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit">snap_849201</span>
+          </div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left font-mono text-xs">
+              <thead class="bg-slateElevated/70 text-slate-400 border-b border-borderHairline">
+                <tr>
+                  <th class="py-2.5 px-3.5">device_id</th>
+                  <th class="py-2.5 px-3.5">vertical</th>
+                  <th class="py-2.5 px-3.5">metric_val</th>
+                  <th class="py-2.5 px-3.5">status</th>
+                  <th class="py-2.5 px-3.5">snapshot_id</th>
+                </tr>
+              </thead>
+              <tbody id="iceberg-sql-tbody" class="divide-y divide-borderHairline/60 text-slate-200">
+                <!-- Populated via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 7. TECHNICAL FAQ ACCORDION (#faq)                                     -->
+  <!-- ===================================================================== -->
+  <section id="faq" class="py-20 border-b border-borderHairline">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-12">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Technical FAQ</span>
+        <h2 class="font-bold text-3xl text-white mt-1.5">
+          Questions CTOs &amp; Data Architects ask first.
+        </h2>
+      </div>
+
+      <div class="space-y-3">
+        <!-- FAQ 1 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(0)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">How do you solve the Parquet small-files problem?</span>
+            <span id="faq-icon-0" class="font-mono text-cyanPulse text-lg shrink-0">−</span>
+          </button>
+          <div id="faq-body-0" class="px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Devices never write directly to object storage. Our compiled Rust + Apache Arrow worker buffers incoming Redpanda partitions in columnar memory and flushes right-sized 64MB–128MB Zstd-compressed Parquet files on configurable time/size thresholds, paired with background Iceberg bin-pack compaction.
+          </div>
+        </div>
+
+        <!-- FAQ 2 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(1)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">How does the Outbound-Only BYOC security model work?</span>
+            <span id="faq-icon-1" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-1" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            You do not open a single inbound firewall port or share S3 write credentials with our control plane. A lightweight operator inside your VPC initiates outbound HTTPS (port 443) heartbeats to pull schema configs and Helm updates, while all raw MQTT payloads and Parquet files stay strictly inside your cloud account.
+          </div>
+        </div>
+
+        <!-- FAQ 3 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(2)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">Which query engines work with Daakline's Iceberg tables?</span>
+            <span id="faq-icon-2" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-2" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Every table is written as standard Apache Iceberg v2 metadata and Parquet files exposed via a REST catalog—giving you instant, zero-copy access from DuckDB, Trino, Apache Spark, Snowflake, ClickHouse, and Databricks with zero export fees or lock-in.
+          </div>
+        </div>
+
+        <!-- FAQ 4 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(3)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">What does the 7-day pilot onboarding look like?</span>
+            <span id="faq-icon-3" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-3" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Our founding systems engineers work directly with your team: <strong class="text-white">Day 1: Connect MQTT</strong> (bridge live devices or replay broker traffic), <strong class="text-white">Day 3: Iceberg Tables Live</strong> (Rust Arrow worker committing to your S3/GCS), and <strong class="text-white">Day 7: Custom Dashboards</strong> (query via DuckDB/Trino and verify cost &amp; latency gains).
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 8. PRODUCTION FOOTER                                                  -->
+  <!-- ===================================================================== -->
+  <footer class="py-12 bg-obsidian">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-8 border-b border-borderHairline">
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-cyanPulse/20 to-emeraldCommit/15 border border-cyanPulse/40 flex items-center justify-center text-cyanPulse">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 17l5-5-5-5" />
+                <path d="M11 17l5-5-5-5" stroke="#10B981" />
+                <path d="M18 12h2" />
+              </svg>
+            </div>
+            <span class="font-extrabold text-lg text-white">Daakline</span>
+          </div>
+          <p class="text-sm text-slate-400">Let your devices speak directly to your lakehouse.</p>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-6 text-sm text-slate-300">
+          <a href="#architecture" class="hover:text-cyanPulse transition">Architecture</a>
+          <a href="#verticals" class="hover:text-cyanPulse transition">Verticals</a>
+          <a href="#deployment" class="hover:text-cyanPulse transition">Deployment</a>
+          <a href="#sandbox" class="hover:text-cyanPulse transition">Live Demo</a>
+          <a href="#faq" class="hover:text-cyanPulse transition">FAQ</a>
+          <a href="mailto:founders@daakline.in" class="font-mono text-xs text-cyanPulse hover:text-sky-300 transition">founders@daakline.in</a>
+        </nav>
+      </div>
+
+      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <span>© 2026 Daakline (daakline.in)</span>
+        <span class="font-mono">Apache Iceberg • Rust • Apache Arrow • Redpanda • EMQX</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- PILOT / DEMO REQUEST MODAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="demo-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slateCard border border-borderHairline rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <button onclick="closeDemoModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white font-mono text-sm cursor-pointer" aria-label="Close modal">✕</button>
+      <span class="font-mono text-xs text-cyanPulse uppercase">Pilot &amp; Architecture Walkthrough</span>
+      <h3 class="font-bold text-2xl text-white mt-1">Book an Architecture Demo</h3>
+      <p class="text-xs text-slate-400 mt-1.5">Share your primary vertical and cloud environment so we can tailor the live Iceberg pipeline demo.</p>
+
+      <form id="demo-form" onsubmit="submitDemoForm(event)" class="mt-5 space-y-4">
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Full Name</label>
+          <input type="text" required placeholder="Aarav Mehta" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Work Email</label>
+          <input type="email" required placeholder="cto@company.io" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Vertical</label>
+          <select class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse">
+            <option>EV &amp; Connected Mobility</option>
+            <option>Industrial IoT</option>
+            <option>Logistics &amp; Cold-Chain</option>
+            <option>General IoT</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Deployment Preference</label>
+          <select class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse">
+            <option>Outbound-Only BYOC (AWS / GCP / Azure)</option>
+            <option>Managed Cloud</option>
+            <option>Air-Gapped On-Prem</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-bold text-sm transition cursor-pointer">
+          Request Pilot &amp; Demo
+        </button>
+      </form>
+      <div id="demo-success-msg" class="hidden mt-4 p-3 rounded-xl bg-emeraldCommit/15 border border-emeraldCommit/40 text-emeraldCommit text-xs font-mono">
+        ✓ Request received! Our engineering team will reach out from founders@daakline.in with calendar slots.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VANILLA JAVASCRIPT INTERACTIVITY                                      -->
+  <!-- ===================================================================== -->
+  <script>
+    // 1. 5-Stage Telemetry Pipeline Data
+    const pipelineStages = [
+      {
+        badge: 'STAGE 01 OF 05 • EDGE INGESTION',
+        title: 'Edge MQTT & mTLS Protobuf Ingestion',
+        desc: 'Devices authenticate via per-device X.509 certificates over TLS 1.3 and publish compact Protobuf frames. Embedded edge SDKs buffer telemetry locally on flash storage during cellular dropouts and flush automatically on reconnect.',
+        stat1: '1.2M pkt/s',
+        stat2: '14 KB SDK',
+        stat3: 'MQTT QoS 1',
+        header: 'wire_frame_inspection.log',
+        tag: 'Binary Protobuf • 46 Bytes',
+        code: `TOPIC:   tenants/ev_fleet_in/v1/telemetry/vin_MH12EV9041\nTLS:     TLSv1.3 • Cipher: TLS_AES_128_GCM_SHA256 • Cert: CN=vin_MH12EV9041\nPAYLOAD: [08 A4 92 01 12 0E 76 69 6E 5F 4D 48 31 32 45 56 39 30 34 31 1D 66 66 A4 42]\nSAVINGS: 46 bytes Protobuf vs 318 bytes JSON (-85.5% cellular data cost)`
+      },
+      {
+        badge: 'STAGE 02 OF 05 • DURABLE WAL BUFFER',
+        title: 'Partitioned Redpanda Streaming Backbone',
+        desc: 'Every ingested topic is written immediately to a thread-per-core Redpanda write-ahead log with zero JVM garbage collection pauses. Decouples bursty field connectivity from downstream lakehouse commits with deterministic replay.',
+        stat1: '3.2 ms p99',
+        stat2: 'Zero JVM',
+        stat3: 'RF=3 Durable',
+        header: 'redpanda_partition_metrics.json',
+        tag: 'Partitioned by tenant_id + device_hash',
+        code: `{\n  "topic": "telemetry.ev.bms.v1",\n  "partitions": 32,\n  "replication_factor": 3,\n  "produce_latency_p99_ms": 3.2,\n  "consumer_lag_records": 0\n}`
+      },
+      {
+        badge: 'STAGE 03 OF 05 • RUST + ARROW MICRO-BATCHER',
+        title: 'Zero-Copy Rust & Apache Arrow Worker',
+        desc: 'Our custom Rust ingestion worker decodes Protobuf frames directly into columnar Apache Arrow RecordBatches in memory, applies schema validation, and encodes Zstd-compressed Parquet files with predictable 42 MB memory footprint.',
+        stat1: '42 MB RAM',
+        stat2: '1.5s Batch',
+        stat3: 'Zstd Level 3',
+        header: 'rust_arrow_batcher.rs',
+        tag: 'Zero-GC Columnar Encoding',
+        code: `// Columnar micro-batch flush into Parquet buffer\nlet batch = RecordBatch::try_new(iceberg_schema.clone(), columns)?;\nlet props = WriterProperties::builder()\n    .set_compression(Compression::ZSTD(ZstdLevel::try_new(3)?))\n    .build();\nparquet_writer.write(&batch)?; // Flushes 128MB target row-groups`
+      },
+      {
+        badge: 'STAGE 04 OF 05 • APACHE ICEBERG TABLES',
+        title: 'Atomic Iceberg Commits & Auto-Compaction',
+        desc: 'New Parquet data files are registered atomically via Polaris REST Catalog into partitioned Apache Iceberg v2 tables inside your S3/GCS bucket—supporting time-travel queries, hidden partitioning, and automatic small-file compaction.',
+        stat1: '128MB Files',
+        stat2: 'Polaris REST',
+        stat3: 'ACID v2',
+        header: 'iceberg_snapshot_manifest.json',
+        tag: 's3://customer-lakehouse-prod/telemetry/',
+        code: `{\n  "format-version": 2,\n  "table-uuid": "9f82c1a0-7b4d-4e91-b2c0-1184e902aa10",\n  "current-snapshot-id": 849201948210,\n  "partition-spec": ["days(event_ts)", "bucket(16, device_id)"],\n  "summary": { "operation": "append", "added-data-files": "1", "added-records": "250000" }\n}`
+      },
+      {
+        badge: 'STAGE 05 OF 05 • SQL & ANOMALY ALERTS',
+        title: 'Sub-Second SQL Queries & Threshold Webhooks',
+        desc: 'Query fresh device telemetry immediately using DuckDB, Trino, Spark, or Snowflake—while streaming threshold rules evaluate battery thermal spikes, vibration anomalies, or cold-chain excursions in under 450ms.',
+        stat1: '<180 ms SQL',
+        stat2: '5+ Engines',
+        stat3: '420ms Alert',
+        header: 'fleet_health_query.sql',
+        tag: 'DuckDB / Trino / Snowflake Compatible',
+        code: `SELECT date_trunc('minute', event_ts) AS window_min,\n       COUNT(DISTINCT device_id) AS active_devices,\n       MAX(metric_val) AS peak_reading\nFROM iceberg.prod.device_telemetry\nWHERE event_ts >= NOW() - INTERVAL '1' HOUR\nGROUP BY 1 ORDER BY 1 DESC;`
+      }
+    ];
+
+    function selectPipelineStage(idx) {
+      const stage = pipelineStages[idx];
+      if (!stage) return;
+
+      document.querySelectorAll('.stage-card').forEach((card, i) => {
+        if (i === idx) {
+          card.classList.remove('bg-slateCard', 'border', 'border-borderHairline');
+          card.classList.add('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        } else {
+          card.classList.add('bg-slateCard', 'border', 'border-borderHairline');
+          card.classList.remove('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        }
+      });
+
+      document.getElementById('stage-badge').textContent = stage.badge;
+      document.getElementById('stage-title').textContent = stage.title;
+      document.getElementById('stage-desc').textContent = stage.desc;
+      document.getElementById('stage-stat-1').textContent = stage.stat1;
+      document.getElementById('stage-stat-2').textContent = stage.stat2;
+      document.getElementById('stage-stat-3').textContent = stage.stat3;
+      document.getElementById('stage-code-header').textContent = stage.header;
+      document.getElementById('stage-code-tag').textContent = stage.tag;
+      document.getElementById('stage-code-body').textContent = stage.code;
+    }
+
+    // 2. 4-Vertical Solution Grid Data
+    const verticalConfigs = {
+      ev: {
+        tag: 'EV & CONNECTED MOBILITY',
+        headline: 'High-Frequency Battery Pack & Motor Controller Telemetry',
+        kpi: '● Outcome: 42% faster thermal runaway detection',
+        protoFile: 'ev_bms_frame.proto',
+        protoCode: `syntax = "proto3";\npackage telemetry.ev.v1;\n\nmessage BmsFrame {\n  string vehicle_vin = 1;\n  int64  event_ts_ms = 2;\n  float  soc_percent = 3;\n  float  pack_voltage_v = 4;\n  float  max_cell_temp_c = 5;\n  int32  motor_rpm = 6;\n}`,
+        sqlFile: 'iceberg.ev_fleet.bms_telemetry_v2',
+        sqlCode: `SELECT vehicle_vin,\n       ROUND(AVG(max_cell_temp_c), 2) AS avg_temp_c,\n       MIN(soc_percent) AS min_soc\nFROM iceberg.ev_fleet.bms_telemetry_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '15' MINUTE\nGROUP BY vehicle_vin\nHAVING MAX(max_cell_temp_c) > 46.5;`,
+        alertTitle: 'ALERT TRIGGERED • CELL THERMAL GRADIENT EXCEEDED',
+        alertDesc: 'VIN <span class="font-mono text-white">MH12EV9041</span> reported <span class="font-mono text-amberSchema">48.2°C</span> max cell temp during fast-charging. Webhook dispatched to Fleet Ops &amp; BMS derating command queued.'
+      },
+      iiot: {
+        tag: 'INDUSTRIAL IOT',
+        headline: 'Sub-Second CNC Spindle Vibration & PLC Power Telemetry',
+        kpi: '● Outcome: 31% reduction in unplanned line downtime',
+        protoFile: 'cnc_spindle_telemetry.proto',
+        protoCode: `syntax = "proto3";\npackage telemetry.iiot.v1;\n\nmessage SpindleSample {\n  string machine_id = 1;\n  int64  event_ts_ms = 2;\n  float  rms_vibration_g = 3;\n  float  spindle_current_a = 4;\n  float  coolant_temp_c = 5;\n  uint32 cycle_count = 6;\n}`,
+        sqlFile: 'iceberg.factory_pune.cnc_vibration_v2',
+        sqlCode: `SELECT machine_id,\n       ROUND(STDDEV(rms_vibration_g), 4) AS vib_drift,\n       MAX(spindle_current_a) AS peak_amp\nFROM iceberg.factory_pune.cnc_vibration_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '1' HOUR\nGROUP BY machine_id\nHAVING STDDEV(rms_vibration_g) > 0.185;`,
+        alertTitle: 'ALERT TRIGGERED • BEARING HARMONIC DRIFT DETECTED',
+        alertDesc: 'CNC <span class="font-mono text-white">PUNE-LINE4-M07</span> exceeded <span class="font-mono text-amberSchema">0.21g</span> RMS vibration baseline. Maintenance ticket created in SAP PM before tool breakage.'
+      },
+      logistics: {
+        tag: 'LOGISTICS & COLD-CHAIN',
+        headline: 'Continuous Reefer Temperature Compliance & Route SLA Auditing',
+        kpi: '● Outcome: 99.94% cold-chain audit SLA compliance',
+        protoFile: 'reefer_pod_telemetry.proto',
+        protoCode: `syntax = "proto3";\npackage telemetry.logistics.v1;\n\nmessage ReeferBeacon {\n  string container_id = 1;\n  int64  event_ts_ms = 2;\n  double latitude = 3;\n  double longitude = 4;\n  float  cargo_temp_c = 5;\n  bool   door_ajar = 6;\n}`,
+        sqlFile: 'iceberg.coldchain.reefer_events_v2',
+        sqlCode: `SELECT container_id,\n       MAX(cargo_temp_c) AS max_cargo_temp,\n       SUM(CASE WHEN door_ajar THEN 1 ELSE 0 END) AS door_events\nFROM iceberg.coldchain.reefer_events_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '4' HOUR\nGROUP BY container_id\nHAVING MAX(cargo_temp_c) > -18.0;`,
+        alertTitle: 'ALERT TRIGGERED • PHARMA REEFER THRESHOLD EXCURSION',
+        alertDesc: 'Container <span class="font-mono text-white">CONT-BLR-4419</span> rose to <span class="font-mono text-amberSchema">-16.4°C</span> on NH-48. Automated driver SMS &amp; dispatch escalation triggered.'
+      },
+      iot: {
+        tag: 'GENERAL IOT',
+        headline: 'Million-Device Smart Meter & Solar Inverter Fleet Compaction',
+        kpi: '● Outcome: 68% lower S3 storage & query scan cost',
+        protoFile: 'grid_inverter_tick.proto',
+        protoCode: `syntax = "proto3";\npackage telemetry.iot.v1;\n\nmessage InverterTick {\n  string node_serial = 1;\n  int64  event_ts_ms = 2;\n  float  active_power_kw = 3;\n  float  grid_voltage_v = 4;\n  float  power_factor = 5;\n  uint32 firmware_rev = 6;\n}`,
+        sqlFile: 'iceberg.smartgrid.inverter_ticks_v2',
+        sqlCode: `SELECT DATE_TRUNC('hour', event_ts) AS hour_bucket,\n       COUNT(DISTINCT node_serial) AS reporting_nodes,\n       ROUND(SUM(active_power_kw) / 1000, 2) AS total_mw\nFROM iceberg.smartgrid.inverter_ticks_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '24' HOUR\nGROUP BY 1 ORDER BY 1 DESC;`,
+        alertTitle: 'ALERT TRIGGERED • SUBSTATION VOLTAGE SAG CLUSTER',
+        alertDesc: '142 inverters in <span class="font-mono text-white">ZONE-WEST-09</span> reported <span class="font-mono text-amberSchema">194.2V</span> grid sag simultaneously. Grid telemetry event logged to Iceberg.'
+      }
+    };
+
+    function selectVertical(key) {
+      const v = verticalConfigs[key];
+      if (!v) return;
+
+      document.querySelectorAll('.vert-card').forEach(card => {
+        card.classList.remove('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        card.classList.add('bg-slateCard', 'border', 'border-borderHairline');
+      });
+      const activeCard = document.getElementById('vert-card-' + key);
+      activeCard.classList.remove('bg-slateCard', 'border', 'border-borderHairline');
+      activeCard.classList.add('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+
+      document.getElementById('vert-inspector-tag').textContent = v.tag;
+      document.getElementById('vert-inspector-headline').textContent = v.headline;
+      document.getElementById('vert-kpi-pill').textContent = v.kpi;
+      document.getElementById('vert-proto-filename').textContent = v.protoFile;
+      document.getElementById('vert-proto-code').textContent = v.protoCode;
+      document.getElementById('vert-sql-filename').textContent = v.sqlFile;
+      document.getElementById('vert-sql-code').textContent = v.sqlCode;
+      document.getElementById('vert-alert-title').textContent = v.alertTitle;
+      document.getElementById('vert-alert-desc').innerHTML = v.alertDesc;
+    }
+
+    // 3. Interactive Device -> SQL Sandbox
+    let arrowBuffer = [];
+    let committedRows = [
+      { id: 'vin_MH12EV9041', vertical: 'EV_BMS', val: '41.8 °C', status: 'OK', snap: 'snap_849201' },
+      { id: 'cnc_PUNE_M07', vertical: 'IIOT_VIB', val: '0.142 g', status: 'OK', snap: 'snap_849201' },
+      { id: 'reefer_BLR4419', vertical: 'COLD_CHN', val: '-19.4 °C', status: 'OK', snap: 'snap_849201' }
+    ];
+    let rawPackets = [
+      { ts: '12:00:02.114', id: 'vin_MH12EV9041', bytes: '46B', payload: '{ soc: 84.2, cell_temp: 41.8 }' },
+      { ts: '12:00:02.309', id: 'cnc_PUNE_M07', bytes: '38B', payload: '{ vib_g: 0.142, amp: 18.4 }' },
+      { ts: '12:00:02.512', id: 'reefer_BLR4419', bytes: '52B', payload: '{ cargo_c: -19.4, door: 0 }' }
+    ];
+    let totalFrames = 3;
+    let snapshotCounter = 1;
+    let currentSnapId = 'snap_849201';
+    let autoStreamInterval = null;
+
+    const sampleDevices = [
+      { id: 'vin_KA01EV3310', vertical: 'EV_BMS', gen: () => ({ val: (38 + Math.random() * 11).toFixed(1) + ' °C', warn: (v) => parseFloat(v) > 46.5 }) },
+      { id: 'cnc_CHKN_L2', vertical: 'IIOT_VIB', gen: () => ({ val: (0.11 + Math.random() * 0.12).toFixed(3) + ' g', warn: (v) => parseFloat(v) > 0.20 }) },
+      { id: 'reefer_DEL882', vertical: 'COLD_CHN', gen: () => ({ val: (-21 + Math.random() * 5).toFixed(1) + ' °C', warn: (v) => parseFloat(v) > -18.0 }) },
+      { id: 'inv_GJ05_991', vertical: 'GRID_IOT', gen: () => ({ val: (228 + Math.random() * 8).toFixed(1) + ' kW', warn: () => false }) }
+    ];
+
+    function renderSandbox() {
+      document.getElementById('buffer-count').textContent = `${arrowBuffer.length} / 10`;
+      document.getElementById('snapshot-count').textContent = snapshotCounter;
+      document.getElementById('committed-row-count').textContent = committedRows.length;
+      document.getElementById('total-ingested-badge').textContent = `Frames: ${totalFrames}`;
+      document.getElementById('latest-snapshot-id').textContent = currentSnapId;
+      document.getElementById('buffer-progress-bar').style.width = `${(arrowBuffer.length / 10) * 100}%`;
+
+      const rawContainer = document.getElementById('raw-stream-log');
+      rawContainer.innerHTML = rawPackets.slice(0, 8).map(p => `
+        <div class="p-2.5 rounded-lg bg-slateCard/90 border border-borderHairline flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-cyanPulse font-semibold">${p.id}</span>
+            <span class="text-slate-400">${p.ts} • <span class="text-amberSchema">${p.bytes}</span></span>
+          </div>
+          <div class="text-slate-300 text-[11px] truncate">${p.payload}</div>
+        </div>
+      `).join('');
+
+      const tbody = document.getElementById('iceberg-sql-tbody');
+      tbody.innerHTML = committedRows.slice(0, 8).map(r => `
+        <tr class="hover:bg-slateCard/60 transition">
+          <td class="py-2.5 px-3.5 text-cyanPulse font-semibold">${r.id}</td>
+          <td class="py-2.5 px-3.5 text-slate-400">${r.vertical}</td>
+          <td class="py-2.5 px-3.5 text-white">${r.val}</td>
+          <td class="py-2.5 px-3.5">
+            <span class="px-2 py-0.5 rounded text-[10px] ${r.status === 'ALERT' ? 'bg-roseDanger/20 text-roseDanger border border-roseDanger/40' : 'bg-emeraldCommit/15 text-emeraldCommit'}">
+              ${r.status}
+            </span>
+          </td>
+          <td class="py-2.5 px-3.5 text-slate-400">${r.snap}</td>
+        </tr>
+      `).join('');
+    }
+
+    function emitPackets(count) {
+      for (let i = 0; i < count; i++) {
+        const dev = sampleDevices[Math.floor(Math.random() * sampleDevices.length)];
+        const reading = dev.gen();
+        const isAlert = reading.warn(reading.val);
+        const now = new Date();
+        const ts = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+        totalFrames++;
+        rawPackets.unshift({
+          ts,
+          id: dev.id,
+          bytes: '44B',
+          payload: `{ vertical: "${dev.vertical}", reading: "${reading.val}" }`
+        });
+
+        arrowBuffer.push({
+          id: dev.id,
+          vertical: dev.vertical,
+          val: reading.val,
+          status: isAlert ? 'ALERT' : 'OK'
+        });
+
+        if (arrowBuffer.length >= 10) {
+          forceFlushBuffer();
+        }
+      }
+      renderSandbox();
+    }
+
+    function forceFlushBuffer() {
+      if (arrowBuffer.length === 0) return;
+      snapshotCounter++;
+      currentSnapId = 'snap_' + (849200 + snapshotCounter);
+      const flushed = arrowBuffer.map(item => ({ ...item, snap: currentSnapId }));
+      committedRows = [...flushed.reverse(), ...committedRows];
+      arrowBuffer = [];
+      renderSandbox();
+    }
+
+    function toggleAutoStream() {
+      const btnLabel = document.getElementById('auto-stream-label');
+      const dot = document.getElementById('auto-stream-dot');
+      if (autoStreamInterval) {
+        clearInterval(autoStreamInterval);
+        autoStreamInterval = null;
+        btnLabel.textContent = 'Start Auto-Stream';
+        dot.classList.remove('animate-ping');
+      } else {
+        emitPackets(2);
+        autoStreamInterval = setInterval(() => emitPackets(2), 950);
+        btnLabel.textContent = 'Stop Auto-Stream';
+        dot.classList.add('animate-ping');
+      }
+    }
+
+    // 4. FAQ Accordion
+    function toggleFaq(index) {
+      const body = document.getElementById('faq-body-' + index);
+      const icon = document.getElementById('faq-icon-' + index);
+      const isHidden = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !isHidden);
+      icon.textContent = isHidden ? '−' : '+';
+    }
+
+    // 5. Demo Modal Helpers
+    function openDemoModal() {
+      document.getElementById('demo-success-msg').classList.add('hidden');
+      document.getElementById('demo-form').reset();
+      document.getElementById('demo-modal').classList.remove('hidden');
+    }
+    function closeDemoModal() {
+      document.getElementById('demo-modal').classList.add('hidden');
+    }
+    function submitDemoForm(e) {
+      e.preventDefault();
+      document.getElementById('demo-success-msg').classList.remove('hidden');
+    }
+
+    // 6. Clipboard Helper
+    function copyCommand(elementId, btn) {
+      const text = document.getElementById(elementId).textContent;
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const original = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = original; }, 1600);
+    }
+
+    // Initial render
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSandbox();
+    });
+  </script>
+</body>
+</html>
