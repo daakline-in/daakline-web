@@ -1,0 +1,1747 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daakline — Real-time Device Data in Your Own Lakehouse | Wearables, EV, IIoT & Logistics</title>
+  <meta name="description" content="Turn wearable, EV, industrial and logistics device data into tables you can query in seconds, stored in your own cloud in open, vendor-neutral formats. Late-data safe, crash-safe, no vendor lock-in." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22 role=%22img%22 aria-label=%22Daakline%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%224%22 y1=%220%22 x2=%2260%22 y2=%220%22 gradientUnits=%22userSpaceOnUse%22%3E%3Cstop offset=%220%22 stop-color=%22%2338BDF8%22/%3E%3Cstop offset=%221%22 stop-color=%22%2310B981%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23090B10%22/%3E%3Cg transform=%22translate%285 8.5%29 scale%28.86%29%22%3E%3Cpath d=%22M6 32H46%22 stroke=%22url%28%23g%29%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke-width=%224.5%22/%3E%3Cpath d=%22M6 32L0.5 25.5M15 32L9.5 25.5M6 32L0.5 38.5M15 32L9.5 38.5%22 stroke=%22url%28%23g%29%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke-width=%223.6%22/%3E%3Cpath d=%22M44 20L63 32L44 44Z%22 fill=%22url%28%23g%29%22 stroke=%22url%28%23g%29%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#090B10" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Daakline" />
+  <meta property="og:title" content="Daakline — Real-time device data in your own lakehouse" />
+  <meta property="og:description" content="Turn wearable, EV, industrial and logistics device data into tables you can query in seconds, stored in your own cloud." />
+  <!-- Add once hosted: <meta property="og:image" content="https://daakline.in/og-image.png" /> (1200x630) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090B10',
+            slateCard: '#11151F',
+            slateElevated: '#161C2A',
+            borderHairline: '#1E293B',
+            cyanPulse: '#38BDF8',
+            emeraldCommit: '#10B981',
+            amberSchema: '#F59E0B',
+            roseDanger: '#F43F5E',
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090B10;
+      color: #F8FAFC;
+      overflow-x: hidden;
+    }
+
+    .bg-grid-pattern {
+      background-size: 36px 36px;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    }
+
+    @keyframes subtleGlow {
+      0%, 100% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.14); }
+      50% { box-shadow: 0 0 28px rgba(56, 189, 248, 0.30); }
+    }
+
+    @keyframes dashflow { to { stroke-dashoffset: -24; } }
+    .flow-line { stroke-dasharray: 5 7; animation: dashflow 1.1s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .flow-line, .active-node-glow { animation: none; } }
+    .day-bar { transition: height .35s ease; }
+    .active-node-glow {
+      animation: subtleGlow 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyanPulse/30 selection:text-cyanPulse">
+
+  <!-- Page-wide ambient background: grid + drifting device network (decorative, simulated) -->
+  <div class="fixed inset-0 -z-10 pointer-events-none" aria-hidden="true">
+    <div class="absolute inset-0 bg-grid-pattern"></div>
+    <canvas id="hero-canvas" class="absolute inset-0 w-full h-full"></canvas>
+    <div class="absolute inset-0 bg-obsidian/30"></div>
+  </div>
+
+
+  <!-- ===================================================================== -->
+  <!-- 1. STICKY NAVIGATION HEADER                                           -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-md border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="#" class="flex items-center gap-3 group shrink-0">
+        <!-- Crisp Daakline SVG Logo -->
+        <svg class="h-7 w-auto shrink-0 group-hover:translate-x-0.5 transition-transform" viewBox="-2 16 68 32" aria-hidden="true"><defs><linearGradient id="lgH" x1="4" y1="0" x2="60" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#10B981"/></linearGradient></defs><path d="M6 32H46" stroke="url(#lgH)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/><path d="M6 32L0.5 25.5M15 32L9.5 25.5M6 32L0.5 38.5M15 32L9.5 38.5" stroke="url(#lgH)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.6"/><path d="M44 20L63 32L44 44Z" fill="url(#lgH)" stroke="url(#lgH)" stroke-width="3" stroke-linejoin="round"/></svg>
+        <div class="flex flex-col">
+          <div class="flex items-center gap-2">
+            <span class="text-xl tracking-tight text-white"><span class="font-extrabold">Daak</span><span class="font-medium text-transparent bg-clip-text bg-gradient-to-r from-cyanPulse to-emeraldCommit">line</span></span>
+            <span class="hidden sm:inline-block font-mono text-[11px] px-1.5 py-0.5 rounded bg-slateCard border border-borderHairline text-slate-400">daakline.in</span>
+          </div>
+          <span class="text-[11px] text-slate-400 hidden sm:block leading-none mt-0.5">Device data, queryable in seconds</span>
+        </div>
+      </a>
+
+      <nav class="hidden xl:flex flex-1 justify-center items-center gap-5 text-sm font-medium text-slate-300 whitespace-nowrap">
+        <a href="#verticals" class="hover:text-cyanPulse transition">Verticals</a>
+        <a href="#deployment" class="hover:text-cyanPulse transition">Deployment</a>
+        <a href="#sandbox" class="hover:text-cyanPulse transition flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emeraldCommit animate-pulse"></span>
+          Live Demo
+        </a>
+        <a href="#architecture" class="hover:text-cyanPulse transition">Under the Hood</a>
+        <a href="#faq" class="hover:text-cyanPulse transition">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-3 shrink-0">
+        <button id="menu-btn" onclick="toggleMenu()" aria-label="Menu" aria-expanded="false" class="xl:hidden px-3 py-2 rounded-xl bg-slateCard hover:bg-slateElevated border border-borderHairline text-slate-200 font-mono text-xs cursor-pointer">☰ Menu</button>
+        <button onclick="openDemoModal()" class="px-4 py-2 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-semibold text-xs sm:text-sm shadow-lg shadow-cyanPulse/20 transition cursor-pointer whitespace-nowrap">
+          <span class="sm:hidden">Book Demo</span><span class="hidden sm:inline">Book Architecture Demo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact menu (below xl) -->
+    <div id="mobile-menu" class="hidden xl:hidden border-t border-borderHairline bg-obsidian/95">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-sm text-slate-300">
+        <a href="#verticals" onclick="toggleMenu()" class="py-1.5 hover:text-cyanPulse">Verticals</a>
+        <a href="#deployment" onclick="toggleMenu()" class="py-1.5 hover:text-cyanPulse">Deployment</a>
+        <a href="#sandbox" onclick="toggleMenu()" class="py-1.5 hover:text-cyanPulse">Live Demo</a>
+        <a href="#architecture" onclick="toggleMenu()" class="py-1.5 hover:text-cyanPulse">Under the Hood</a>
+        <a href="#faq" onclick="toggleMenu()" class="py-1.5 hover:text-cyanPulse">FAQ</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 2. HERO SECTION (ABOVE THE FOLD)                                      -->
+  <!-- ===================================================================== -->
+  <section class="relative pt-14 pb-16 lg:pt-24 lg:pb-24 border-b border-borderHairline overflow-hidden">
+    <div class="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[780px] h-[380px] bg-cyanPulse/10 blur-[120px] rounded-full"></div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <!-- Left 7 Cols: Value Proposition, CTAs, CLI & Impact Metrics -->
+        <div class="lg:col-span-7 space-y-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slateCard border border-borderHairline text-xs font-mono text-cyanPulse">
+            <span class="w-2 h-2 rounded-full bg-emeraldCommit animate-ping"></span>
+            <span>Real-time device data • Your cloud, your tables</span>
+          </div>
+
+          <h1 class="font-extrabold text-4xl sm:text-5xl lg:text-[52px] tracking-tight text-white leading-[1.1]">
+            Stream Millions of Device Events Straight to Your Own <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyanPulse to-emeraldCommit">Lakehouse</span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+            From EVs and factory floors to smartwatches, rings and health patches: fresh, trustworthy device data in your own cloud, queryable in seconds. Deploy in our cloud, your VPC (Outbound-Only BYOC), or air-gapped on-prem—with zero vendor lock-in.
+          </p>
+
+          <!-- Primary & Secondary Actions -->
+          <div class="flex flex-wrap items-center gap-3.5 pt-1">
+            <button onclick="openDemoModal()" class="px-6 py-3.5 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-bold text-sm sm:text-base shadow-xl shadow-cyanPulse/20 transition cursor-pointer">
+              Book Architecture Demo
+            </button>
+            <a href="#sandbox" class="px-5 py-3.5 rounded-xl bg-slateCard hover:bg-slateElevated border border-borderHairline text-white font-semibold text-sm sm:text-base transition inline-flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emeraldCommit"></span>
+              <span>Try Live Sandbox</span>
+            </a>
+          </div>
+
+          <!-- Trust row -->
+          <div class="flex flex-wrap gap-x-5 gap-y-2 pt-1 font-mono text-xs text-slate-300">
+            <span class="flex items-center gap-1.5"><span class="text-emeraldCommit">✓</span> 7-day pilot</span>
+            <span class="flex items-center gap-1.5"><span class="text-emeraldCommit">✓</span> Data stays in your cloud</span>
+            <span class="flex items-center gap-1.5"><span class="text-emeraldCommit">✓</span> Open tables, no lock-in</span>
+          </div>
+
+          <!-- Quantified Impact Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3">
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-cyanPulse text-lg sm:text-xl">~1–3 s</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Device to queryable (internal tests)</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-emeraldCommit text-lg sm:text-xl">0 rows lost</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Crash-tested exactly-once commits</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-amberSchema text-lg sm:text-xl">100% Open</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Open table format, no lock-in</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slateCard/95 border border-borderHairline">
+              <div class="font-mono font-extrabold text-white text-lg sm:text-xl">0 Raw Egress</div>
+              <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">Outbound-Only BYOC</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: Live fleet feed (simulated) -->
+        <div class="lg:col-span-5">
+          <div class="rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-borderHairline">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-roseDanger"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amberSchema"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emeraldCommit"></span>
+                <span class="font-mono text-xs text-slate-400 ml-1.5">live-fleet-feed</span>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emeraldCommit animate-pulse"></span>LIVE • SIMULATED
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 font-mono">
+              <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+                <div class="text-[10px] text-slate-400 uppercase">Devices</div>
+                <div id="hf-devices" class="text-base font-bold text-cyanPulse mt-0.5">12,408</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+                <div class="text-[10px] text-slate-400 uppercase">Events today</div>
+                <div id="hf-events" class="text-base font-bold text-white mt-0.5">0</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+                <div class="text-[10px] text-slate-400 uppercase">Data age</div>
+                <div class="text-base font-bold text-emeraldCommit mt-0.5"><span id="hf-age">1.4</span> s</div>
+              </div>
+            </div>
+
+            <div class="mt-3 rounded-xl bg-obsidian border border-borderHairline p-3">
+              <div class="flex items-center justify-between font-mono text-[10px] text-slate-400 mb-1.5">
+                <span>EVENTS / SEC</span><span id="hf-rate" class="text-amberSchema">0</span>
+              </div>
+              <canvas id="hf-spark" class="w-full h-12" aria-label="Events per second sparkline"></canvas>
+            </div>
+
+            <div id="hf-feed" class="mt-3 space-y-2 font-mono text-xs h-[196px] overflow-hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ecosystem Strip: Edge Targets -> Query Engines -->
+      <div class="mt-14 pt-8 border-t border-borderHairline grid grid-cols-1 lg:grid-cols-11 gap-4 items-center">
+        <div class="lg:col-span-5 p-4 rounded-2xl bg-slateCard/70 border border-borderHairline">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-amberSchema mb-3 flex items-center justify-between">
+            <span>Edge Targets</span>
+            <span class="text-slate-500">Lightweight device SDKs</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">ESP32 / RTOS</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Embedded Linux</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">CAN-Bus / OBD-II</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">PLC / Modbus</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Android Automotive</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-purple-400/40 font-mono text-xs text-purple-200">BLE Wearables (via phone / hub)</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-1 flex flex-col items-center justify-center py-1">
+          <div class="w-10 h-10 rounded-full bg-cyanPulse/15 border border-cyanPulse/40 text-cyanPulse flex items-center justify-center font-mono font-bold text-sm">
+            →
+          </div>
+          <span class="font-mono text-[10px] text-slate-400 mt-1">Open format</span>
+        </div>
+
+        <div class="lg:col-span-5 p-4 rounded-2xl bg-slateCard/70 border border-borderHairline">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-emeraldCommit mb-3 flex items-center justify-between">
+            <span>Query Engines</span>
+            <span class="text-slate-500">Open, queryable tables</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">DuckDB</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Trino</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Apache Spark</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Snowflake</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">ClickHouse</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ===================================================================== -->
+  <!-- 4. INTERACTIVE 4-VERTICAL SOLUTION GRID (#verticals)                  -->
+  <!-- ===================================================================== -->
+  <section id="verticals" class="py-20 border-b border-borderHairline bg-slateCard/25">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-wider text-emeraldCommit">Verticals &amp; Use Cases</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          One lakehouse engine. Tailored to your fleet, factory or wearable.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          Pick a vertical to see its tenant schema, a sample SQL query, a live alert, and the use cases teams build on it.
+        </p>
+      </div>
+
+      <!-- 4-Card Interactive Vertical Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+        <!-- Card 1: EV & Connected Mobility -->
+        <button onclick="selectVertical('ev')" id="vert-card-ev" class="vert-card text-left p-5 rounded-2xl bg-slateElevated border-2 border-cyanPulse active-node-glow transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-cyanPulse/15 border border-cyanPulse/40 text-cyanPulse flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse">CAN / BMS</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">EV &amp; Connected Mobility</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              High-frequency CAN-bus telemetry, cell-level BMS thermal diagnostics, and state-of-health SQL analytics across 2W, 3W, and commercial EV fleets.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-cyanPulse">
+            <span>Inspect EV Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 2: Industrial IoT -->
+        <button onclick="selectVertical('iiot')" id="vert-card-iiot" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-amberSchema/15 border border-amberSchema/40 text-amberSchema flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema">OPC-UA / PLC</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">Industrial IoT</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Sub-second CNC vibration, spindle current, and Modbus/OPC-UA factory floor streams with air-gapped on-premise lakehouse support.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect IIoT Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 3: Logistics & Cold-Chain -->
+        <button onclick="selectVertical('logistics')" id="vert-card-logistics" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-emeraldCommit/15 border border-emeraldCommit/40 text-emeraldCommit flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit">GPS / BLE</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">Logistics &amp; Cold-Chain</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Continuous reefer container temperature compliance, geofence dwell times, and route SLA auditing across millions of shipments.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect Logistics Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 4: General IoT -->
+        <button onclick="selectVertical('iot')" id="vert-card-iot" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/40 text-purple-300 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">10M+ NODES</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">General IoT</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Smart meters, solar inverters, and consumer appliances compacted cleanly into fast, query-ready tables—no small-files slowdowns.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect IoT Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <!-- Card 5: Wearables -->
+        <button onclick="selectVertical('wearables')" id="vert-card-wearables" class="vert-card text-left p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+              </div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-rose-500/15 text-rose-300">BLE / PPG / IMU</span>
+            </div>
+            <h3 class="font-bold text-lg text-white">Wearables &amp; Health</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Heart rate, HRV, SpO₂, sleep and motion streams from watches, rings, patches and safety bands—safe against offline sync bursts.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>Inspect Wearable Schema</span>
+            <span>→</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Split Inspection Panel -->
+      <div class="rounded-2xl bg-slateCard border border-borderHairline p-5 sm:p-6 shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-borderHairline">
+          <div>
+            <span id="vert-inspector-tag" class="font-mono text-xs text-cyanPulse uppercase tracking-wider">EV &amp; CONNECTED MOBILITY</span>
+            <h3 id="vert-inspector-headline" class="font-bold text-xl text-white mt-0.5">
+              High-Frequency Battery Pack &amp; Motor Controller Telemetry
+            </h3>
+          </div>
+          <div id="vert-kpi-pill" class="font-mono text-xs px-3 py-1.5 rounded-lg bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30">
+            ● Outcome: 42% faster thermal runaway detection
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left 5 Cols: Tenant schema -->
+          <div class="lg:col-span-5 rounded-xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+            <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+              <span id="vert-proto-filename" class="font-mono text-xs text-amberSchema font-semibold">ev_bms_frame.schema.yaml</span>
+              <span class="font-mono text-[10px] text-slate-400">AUTO-MAPPED TO TABLE COLUMNS</span>
+            </div>
+            <pre id="vert-proto-code" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed flex-1">schema: BmsFrame
+columns:
+  vehicle_vin: string
+  event_ts: timestamp
+  soc_percent: float
+  pack_voltage_v: float
+  max_cell_temp_c: float
+  motor_rpm: int</pre>
+          </div>
+
+          <!-- Right 7 Cols: SQL + Threshold Alert Card -->
+          <div class="lg:col-span-7 flex flex-col gap-4">
+            <div class="rounded-xl bg-obsidian border border-borderHairline overflow-hidden">
+              <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+                <span id="vert-sql-filename" class="font-mono text-xs text-cyanPulse font-semibold">lakehouse.ev_fleet.bms_telemetry_v2</span>
+                <span id="vert-partition" class="font-mono text-[10px] text-emeraldCommit">PARTITIONED BY (days(event_ts), bucket(16, vehicle_vin))</span>
+              </div>
+              <pre id="vert-sql-code" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed">SELECT vehicle_vin,
+       ROUND(AVG(max_cell_temp_c), 2) AS avg_temp_c,
+       MIN(soc_percent) AS min_soc
+FROM lakehouse.ev_fleet.bms_telemetry_v2
+WHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '15' MINUTE
+GROUP BY vehicle_vin
+HAVING MAX(max_cell_temp_c) > 46.5;</pre>
+            </div>
+
+            <div class="p-4 rounded-xl bg-roseDanger/10 border border-roseDanger/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="w-2.5 h-2.5 rounded-full bg-roseDanger animate-ping mt-1.5 shrink-0"></span>
+                <div>
+                  <div id="vert-alert-title" class="font-mono text-xs font-bold text-roseDanger">
+                    ALERT TRIGGERED • CELL THERMAL GRADIENT EXCEEDED
+                  </div>
+                  <p id="vert-alert-desc" class="text-xs text-slate-200 mt-0.5">
+                    VIN <span class="font-mono text-white">MH12EV9041</span> reported <span class="font-mono text-amberSchema">48.2°C</span> max cell temp during fast-charging. Webhook dispatched to Fleet Ops &amp; BMS derating command queued.
+                  </p>
+                </div>
+              </div>
+              <span class="font-mono text-[11px] px-2.5 py-1 rounded bg-obsidian border border-roseDanger/40 text-roseDanger shrink-0">
+                P99: 420ms
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wearables spotlight: animated background, shown when the Wearables vertical is selected -->
+      <div id="wearables" class="hidden mt-8 relative overflow-hidden rounded-2xl border border-rose-400/30 bg-obsidian">
+        <canvas id="wear-bg" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></canvas>
+        <div class="relative z-10 p-5 sm:p-8">
+          <div class="max-w-3xl mb-8">
+            <span class="font-mono text-xs uppercase tracking-wider text-rose-300">The age of wearables</span>
+            <h3 class="font-bold text-2xl sm:text-3xl text-white mt-1.5">The body is the newest sensor network. Put it in your lakehouse.</h3>
+            <p class="text-slate-300 text-sm mt-2">
+              Watches, rings, patches, earbuds and industrial safety bands stream continuous biometrics, but they sync in bursts, arrive hours late, and carry the most sensitive data you will ever store. Daakline is built for that shape of traffic.
+            </p>
+          </div>
+      <!-- Wearable data path -->
+      <div class="rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline p-5 sm:p-6 mb-6">
+        <div class="font-mono text-[11px] uppercase tracking-wider text-slate-400 mb-4">Wearable → lakehouse data path</div>
+        <div class="grid grid-cols-1 md:grid-cols-9 gap-3 items-stretch font-mono text-xs">
+          <div class="md:col-span-2 p-3.5 rounded-xl bg-obsidian border border-rose-400/40">
+            <div class="text-rose-300 font-bold">WEARABLE</div>
+            <div class="text-slate-400 text-[11px] mt-1">Watch • Ring • Patch • Band</div>
+            <div class="text-slate-500 text-[10px] mt-1.5">PPG / ECG / IMU sensors</div>
+          </div>
+          <div class="hidden md:flex items-center justify-center text-cyanPulse text-[11px] flex-col"><span>BLE</span><span>→</span></div>
+          <div class="md:col-span-2 p-3.5 rounded-xl bg-obsidian border border-amberSchema/40">
+            <div class="text-amberSchema font-bold">PHONE / HUB SDK</div>
+            <div class="text-slate-400 text-[11px] mt-1">Offline buffer, dedupe, consent flag</div>
+            <div class="text-slate-500 text-[10px] mt-1.5">iOS • Android • Gateway</div>
+          </div>
+          <div class="hidden md:flex items-center justify-center text-cyanPulse text-[11px] flex-col"><span>Secure sync</span><span>→</span></div>
+          <div class="md:col-span-2 p-3.5 rounded-xl bg-slateElevated border border-cyanPulse/40">
+            <div class="text-cyanPulse font-bold">DAAKLINE PIPELINE</div>
+            <div class="text-slate-400 text-[11px] mt-1">Buffer • validate • batch</div>
+            <div class="text-slate-500 text-[10px] mt-1.5">Validate • late-data window • DLQ</div>
+          </div>
+        </div>
+        <div class="mt-3 p-3 rounded-xl bg-emeraldCommit/10 border border-emeraldCommit/35 flex flex-col sm:flex-row sm:items-center justify-between gap-1 font-mono text-xs">
+          <span class="text-emeraldCommit font-bold">Open tables in YOUR bucket</span>
+          <span class="text-slate-300 text-[11px]">partitioned by day(event_ts) • query with SQL in seconds</span>
+        </div>
+      </div>
+
+
+      <!-- Live wearable animations -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div class="rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline p-5">
+          <div class="flex items-center justify-between mb-3 font-mono text-xs">
+            <span class="text-rose-300 font-bold">LIVE WEARABLE STREAM <span class="text-slate-500 font-normal">(simulated)</span></span>
+            <span id="ecg-badge" class="px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit">STREAMING</span>
+          </div>
+          <canvas id="ecg-canvas" class="w-full h-32 rounded-xl bg-obsidian border border-borderHairline" aria-label="Animated ECG waveform"></canvas>
+          <div class="grid grid-cols-3 gap-2 mt-3 font-mono text-xs">
+            <div class="p-2.5 rounded-lg bg-obsidian border border-borderHairline"><div class="text-[10px] text-slate-400">HEART RATE</div><div class="text-rose-300 font-bold"><span id="ecg-hr">72</span> bpm</div></div>
+            <div class="p-2.5 rounded-lg bg-obsidian border border-borderHairline"><div class="text-[10px] text-slate-400">SpO₂</div><div class="text-cyanPulse font-bold"><span id="ecg-spo2">98</span> %</div></div>
+            <div class="p-2.5 rounded-lg bg-obsidian border border-borderHairline"><div class="text-[10px] text-slate-400">HRV (RMSSD)</div><div class="text-amberSchema font-bold"><span id="ecg-hrv">42</span> ms</div></div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline p-5">
+          <div class="flex items-center justify-between mb-3 font-mono text-xs">
+            <span class="text-emeraldCommit font-bold">LATE DATA LANDS ON THE RIGHT DAY</span>
+            <span class="text-slate-500">late window: 3 days (configurable)</span>
+          </div>
+          <div class="grid grid-cols-5 gap-2 items-end">
+            <div class="flex flex-col items-center justify-end gap-1.5">
+              <span id="ld-n-0" class="font-mono text-xs text-emeraldCommit">0</span>
+              <div class="w-full h-20 flex items-end"><div id="ld-b-0" class="day-bar w-full rounded-t bg-emeraldCommit/70" style="height:2px"></div></div>
+              <span class="font-mono text-[10px] text-slate-400">TODAY</span></div>
+            <div class="flex flex-col items-center justify-end gap-1.5">
+              <span id="ld-n-1" class="font-mono text-xs text-emeraldCommit">0</span>
+              <div class="w-full h-20 flex items-end"><div id="ld-b-1" class="day-bar w-full rounded-t bg-emeraldCommit/70" style="height:2px"></div></div>
+              <span class="font-mono text-[10px] text-slate-400">-1 DAY</span></div>
+            <div class="flex flex-col items-center justify-end gap-1.5">
+              <span id="ld-n-2" class="font-mono text-xs text-emeraldCommit">0</span>
+              <div class="w-full h-20 flex items-end"><div id="ld-b-2" class="day-bar w-full rounded-t bg-emeraldCommit/70" style="height:2px"></div></div>
+              <span class="font-mono text-[10px] text-slate-400">-2 DAYS</span></div>
+            <div class="flex flex-col items-center justify-end gap-1.5">
+              <span id="ld-n-3" class="font-mono text-xs text-emeraldCommit">0</span>
+              <div class="w-full h-20 flex items-end"><div id="ld-b-3" class="day-bar w-full rounded-t bg-emeraldCommit/70" style="height:2px"></div></div>
+              <span class="font-mono text-[10px] text-slate-400">-3 DAYS</span></div>
+            <div class="flex flex-col items-center justify-end gap-1.5">
+              <span id="ld-n-4" class="font-mono text-xs text-roseDanger">0</span>
+              <div class="w-full h-20 flex items-end"><div id="ld-b-4" class="day-bar w-full rounded-t bg-roseDanger/70" style="height:2px"></div></div>
+              <span class="font-mono text-[10px] text-roseDanger">DLQ</span></div>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button id="ld-sync" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-300 font-mono text-xs cursor-pointer">⟳ Simulate offline sync (backlog arrives late)</button>
+            <button id="ld-reset" class="px-3 py-1.5 rounded-lg bg-obsidian hover:bg-slateElevated border border-borderHairline text-slate-300 font-mono text-xs cursor-pointer">Reset</button>
+          </div>
+          <div id="ld-msg" class="mt-2 font-mono text-[11px] text-slate-400 min-h-[16px]">Rows are bucketed by event time, not arrival time.</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Signals -->
+        <div class="lg:col-span-5 rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline p-5">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-rose-300 mb-3 flex items-center justify-between">
+            <span>Signals we ingest</span><span class="text-slate-500">Typed columns, not blobs</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Heart rate</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">HRV</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">SpO₂</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">ECG (single-lead)</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Skin temperature</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Sleep stages</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Steps &amp; IMU</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Fall detection</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">GPS / location</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Stress (EDA)</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Glucose (CGM)</span>
+            <span class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-borderHairline font-mono text-xs text-slate-200">Respiration rate</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-4 leading-relaxed">
+            Each signal becomes a typed table column, so a clinician, a data scientist and a BI dashboard all query the same open table—no proprietary export step.
+          </p>
+        </div>
+
+        <!-- Three wearable-specific strengths -->
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="p-5 rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline">
+            <div class="font-mono text-[11px] px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema inline-block">OFFLINE SYNC BURSTS</div>
+            <h3 class="font-bold text-base text-white mt-3">Late data is a first-class citizen</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              A band that was offline all weekend uploads 48 hours of samples at once. Rows are partitioned by <span class="font-mono text-slate-200">event time</span>, accepted inside a configurable late window, and anything outside it goes to a dead-letter queue instead of being silently dropped.
+            </p>
+          </div>
+          <div class="p-5 rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline">
+            <div class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit inline-block">PRIVACY BY ARCHITECTURE</div>
+            <h3 class="font-bold text-base text-white mt-3">Health data stays in your account</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              With Outbound-Only BYOC, raw biometrics never leave your cloud. Use pseudonymous <span class="font-mono text-slate-200">subject_id</span> keys and a consent column to keep your DPDP / GDPR / HIPAA obligations simple to audit.
+            </p>
+          </div>
+          <div class="p-5 rounded-2xl bg-slateCard/80 backdrop-blur-sm border border-borderHairline">
+            <div class="font-mono text-[11px] px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse inline-block">EVERY BRAND, ITS OWN SCHEMA</div>
+            <h3 class="font-bold text-base text-white mt-3">One platform, many device families</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              A ring maker, a cardiac-patch study and a safety-band customer each need different columns. Define the schema per tenant and evolve it over time—no fork of the pipeline per customer.
+            </p>
+          </div>
+          <div class="sm:col-span-3 p-4 rounded-2xl bg-obsidian border border-dashed border-slate-700 font-mono text-[11px] text-slate-400 leading-relaxed">
+            <span class="text-slate-300">Note:</span> Daakline is the data-infrastructure layer. It is not a medical device or a diagnostic product; clinical alerting logic, certification and consent management remain with you and your regulators.
+          </div>
+        </div>
+      </div>
+
+        </div>
+      </div>
+
+      <!-- Use cases for the selected vertical -->
+      <div class="mt-8">
+        <span class="font-mono text-xs uppercase tracking-wider text-emeraldCommit">Use cases</span>
+        <h3 id="vert-cases-title" class="font-bold text-xl text-white mt-1 mb-4">What teams build</h3>
+        <div id="vert-cases" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        <div class="mt-6 p-5 rounded-2xl bg-slateCard border border-borderHairline flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="font-bold text-white">Not on the list?</div>
+            <p class="text-xs text-slate-400 mt-1">Describe your device and its payload. We will map it to a table schema and show you a working pipeline in a pilot.</p>
+          </div>
+          <button onclick="openDemoModal()" class="px-5 py-2.5 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-semibold text-sm transition cursor-pointer shrink-0">Tell us your use case</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ===================================================================== -->
+  <!-- 5. 3-COLUMN DEPLOYMENT & DATA SOVEREIGNTY GRID (#deployment)          -->
+  <!-- ===================================================================== -->
+  <section id="deployment" class="py-20 border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Deployment &amp; Data Sovereignty</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          Your cloud. Your S3 buckets. Zero raw data egress.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          Start in our managed cloud for rapid prototyping, deploy into your own AWS/GCP/Azure VPC via Outbound-Only BYOC, or run air-gapped on factory bare-metal.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Managed Cloud -->
+        <div class="p-6 rounded-2xl bg-slateCard border border-borderHairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-slateElevated text-slate-300 border border-borderHairline">FASTEST START</span>
+              <span class="font-mono text-xs text-slate-400">Multi-Region SaaS</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Managed Cloud</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              Fully hosted ingestion, storage and catalog, provisioned for you in minutes. Ideal for early pilots and rapid validation.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-300 font-mono">
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Control plane: Daakline Cloud</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Raw data: Dedicated tenant bucket</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Export your tables anytime, open format</li>
+              <li class="flex items-center gap-2"><span class="text-cyanPulse">✓</span> Fit: Prototyping &amp; small fleets</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-slateElevated hover:bg-slate-700 border border-borderHairline text-white font-semibold text-xs transition cursor-pointer">
+              Request Managed Pilot
+            </button>
+          </div>
+        </div>
+
+        <!-- Outbound-Only BYOC (Recommended) -->
+        <div class="p-6 rounded-2xl bg-slateElevated border-2 border-emeraldCommit shadow-2xl shadow-emeraldCommit/10 flex flex-col justify-between relative">
+          <div class="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emeraldCommit text-obsidian font-mono font-bold text-[11px]">
+            Recommended
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-emeraldCommit/15 text-emeraldCommit border border-emeraldCommit/30">ZERO EGRESS</span>
+              <span class="font-mono text-xs text-emeraldCommit">AWS • GCP • Azure</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Outbound-Only BYOC</h3>
+            <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+              The entire data plane runs inside your VPC via Terraform/Helm. Your agent polls outbound over HTTPS 443 for config &amp; upgrades—zero inbound ports.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-200 font-mono">
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Control plane: Outbound HTTPS 443</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Raw data: Strictly in your VPC S3/GCS</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Egress: 0 bytes raw telemetry egress</li>
+              <li class="flex items-center gap-2"><span class="text-emeraldCommit">✓</span> Fit: SOC2 / ISO-27001 / DPDP</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-emeraldCommit hover:bg-emerald-400 text-obsidian font-bold text-xs transition cursor-pointer">
+              Request BYOC Terraform Blueprint
+            </button>
+          </div>
+        </div>
+
+        <!-- Air-Gapped On-Prem -->
+        <div class="p-6 rounded-2xl bg-slateCard border border-borderHairline flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-xs px-2.5 py-1 rounded bg-amberSchema/15 text-amberSchema border border-amberSchema/30">AIR-GAPPED</span>
+              <span class="font-mono text-xs text-slate-400">Bare-Metal / K8s</span>
+            </div>
+            <h3 class="font-bold text-xl text-white">Air-Gapped On-Prem</h3>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">
+              Built for automotive plants, defense-adjacent manufacturing, and sovereign utilities requiring offline operation with local S3-compatible object storage.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-xs text-slate-300 font-mono">
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Control plane: Local on-prem CLI</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Raw data: Local S3-compatible storage</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Egress: Zero external internet</li>
+              <li class="flex items-center gap-2"><span class="text-amberSchema">✓</span> Fit: Sovereign &amp; regulated plants</li>
+            </ul>
+          </div>
+          <div class="mt-6 pt-4 border-t border-borderHairline">
+            <button onclick="openDemoModal()" class="w-full py-2.5 rounded-xl bg-slateElevated hover:bg-slate-700 border border-borderHairline text-white font-semibold text-xs transition cursor-pointer">
+              Talk to Solutions Engineering
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 6. INTERACTIVE END-TO-END DEVICE -> SQL SANDBOX (#sandbox)            -->
+  <!-- ===================================================================== -->
+  <section id="sandbox" class="py-20 border-b border-borderHairline bg-slateCard/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-wider text-emeraldCommit">Live Demo Sandbox</span>
+          <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+            Device → Lakehouse → SQL
+          </h2>
+          <p class="text-slate-400 text-sm mt-1.5">
+            Emit simulated device readings and watch them batch up and commit as atomic snapshots into the SQL table.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button onclick="emitPackets(5)" class="px-4 py-2.5 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-mono font-bold text-xs shadow-lg shadow-cyanPulse/20 transition cursor-pointer">
+            + Emit 5 Device Packets
+          </button>
+          <button onclick="toggleAutoStream()" id="auto-stream-btn" class="px-4 py-2.5 rounded-xl bg-slateCard hover:bg-slateElevated border border-borderHairline text-emeraldCommit font-mono font-semibold text-xs transition inline-flex items-center gap-2 cursor-pointer">
+            <span id="auto-stream-dot" class="w-2 h-2 rounded-full bg-emeraldCommit"></span>
+            <span id="auto-stream-label">Start Auto-Stream</span>
+          </button>
+          <button onclick="forceFlushBuffer()" class="px-3.5 py-2.5 rounded-xl bg-obsidian hover:bg-slateElevated border border-borderHairline text-slate-300 font-mono text-xs transition cursor-pointer">
+            Commit Batch Now
+          </button>
+        </div>
+      </div>
+
+      <!-- Batch buffer progress bar -->
+      <div class="mb-6 p-4 rounded-2xl bg-slateCard border border-borderHairline">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 font-mono text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-cyanPulse font-bold">BATCH BUFFER</span>
+            <span class="text-slate-400">(Auto-commits to your table every 10 records)</span>
+          </div>
+          <div class="flex items-center gap-4">
+            <span class="text-slate-300">Buffered: <strong id="buffer-count" class="text-amberSchema">0 / 10</strong></span>
+            <span class="text-slate-300">Snapshots: <strong id="snapshot-count" class="text-emeraldCommit">1</strong></span>
+            <span class="text-slate-300">Committed Rows: <strong id="committed-row-count" class="text-white">3</strong></span>
+          </div>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-obsidian overflow-hidden border border-borderHairline">
+          <div id="buffer-progress-bar" class="h-full bg-gradient-to-r from-cyanPulse to-emeraldCommit transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Split Screen: Incoming Events | Committed SQL Table -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 rounded-2xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+          <div class="px-4 py-3 bg-slateCard border-b border-borderHairline flex items-center justify-between">
+            <span class="font-mono text-xs text-amberSchema font-semibold">1. INCOMING DEVICE STREAM</span>
+            <span id="total-ingested-badge" class="font-mono text-[11px] text-slate-400">Frames: 3</span>
+          </div>
+          <div id="raw-stream-log" class="p-4 font-mono text-xs space-y-2.5 max-h-[340px] overflow-y-auto">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 rounded-2xl bg-obsidian border border-borderHairline overflow-hidden flex flex-col">
+          <div class="px-4 py-3 bg-slateCard border-b border-borderHairline flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs text-emeraldCommit font-semibold">2. SQL TABLE (SELECT * FROM telemetry_live LIMIT 8)</span>
+            <span id="latest-snapshot-id" class="font-mono text-[11px] px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit">snap_849201</span>
+          </div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left font-mono text-xs">
+              <thead class="bg-slateElevated/70 text-slate-400 border-b border-borderHairline">
+                <tr>
+                  <th class="py-2.5 px-3.5">device_id</th>
+                  <th class="py-2.5 px-3.5">vertical</th>
+                  <th class="py-2.5 px-3.5">metric_val</th>
+                  <th class="py-2.5 px-3.5">status</th>
+                  <th class="py-2.5 px-3.5">snapshot_id</th>
+                </tr>
+              </thead>
+              <tbody id="sql-tbody" class="divide-y divide-borderHairline/60 text-slate-200">
+                <!-- Populated via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 3. INTERACTIVE 5-STAGE TELEMETRY PIPELINE (#architecture)             -->
+  <!-- ===================================================================== -->
+  <section id="architecture" class="py-20 border-b border-borderHairline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Under the Hood</span>
+        <h2 class="font-bold text-3xl sm:text-4xl text-white mt-1.5">
+          From device to query, in five steps.
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base mt-2">
+          For the engineers on your team: click a step to see what happens to your data, and which parts are configuration rather than code.
+        </p>
+      </div>
+
+      <!-- 5 Horizontal Clickable Stage Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        <button onclick="selectPipelineStage(0)" id="stage-btn-0" class="stage-card text-left p-4 rounded-2xl bg-slateElevated border-2 border-cyanPulse active-node-glow transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema font-mono font-bold text-xs">01</span>
+              <span class="font-mono text-xs text-amberSchema">Offline-safe</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Devices</h3>
+            <p class="text-xs text-slate-400 mt-1">Per-device identity, local buffering, compact payloads</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Security</span>
+            <span class="text-amberSchema font-semibold">Per-device</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(1)" id="stage-btn-1" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse font-mono font-bold text-xs">02</span>
+              <span class="font-mono text-xs text-cyanPulse">Burst-proof</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Durable Buffer</h3>
+            <p class="text-xs text-slate-400 mt-1">Absorbs spikes, replay anything, any time</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Replay</span>
+            <span class="text-cyanPulse font-semibold">Any time</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(2)" id="stage-btn-2" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-cyanPulse/15 text-cyanPulse font-mono font-bold text-xs">03</span>
+              <span class="font-mono text-xs text-cyanPulse">Schema-checked</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Validate &amp; Batch</h3>
+            <p class="text-xs text-slate-400 mt-1">Typed, validated, compressed columnar files</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Batch window</span>
+            <span class="text-cyanPulse font-semibold">~1 sec</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(3)" id="stage-btn-3" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit font-mono font-bold text-xs">04</span>
+              <span class="font-mono text-xs text-emeraldCommit">Open format</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">Open Tables</h3>
+            <p class="text-xs text-slate-400 mt-1">Atomic commits, schema evolution &amp; compaction</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Storage</span>
+            <span class="text-emeraldCommit font-semibold">Your bucket</span>
+          </div>
+        </button>
+
+        <button onclick="selectPipelineStage(4)" id="stage-btn-4" class="stage-card text-left p-4 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline transition flex flex-col justify-between cursor-pointer">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit font-mono font-bold text-xs">05</span>
+              <span class="font-mono text-xs text-emeraldCommit">Seconds-fresh</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">SQL &amp; Alerts</h3>
+            <p class="text-xs text-slate-400 mt-1">Threshold alerts &amp; BI queries</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-borderHairline font-mono text-[11px] text-slate-300 flex justify-between">
+            <span>Engines</span>
+            <span class="text-emeraldCommit font-semibold">DuckDB / Trino</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Detailed Stage Inspector Panel -->
+      <div class="rounded-2xl bg-slateCard border border-borderHairline p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-5 space-y-3">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-cyanPulse/10 border border-cyanPulse/30 font-mono text-xs text-cyanPulse" id="stage-badge">
+            STEP 01 OF 05 • DEVICES
+          </div>
+          <h3 id="stage-title" class="font-bold text-2xl text-white">
+            Secure, offline-safe device ingestion
+          </h3>
+          <p id="stage-desc" class="text-sm text-slate-300 leading-relaxed">
+            Every device gets its own identity and a lightweight SDK. Readings are buffered locally through connectivity drops and delivered in order on reconnect, in compact payloads that keep cellular data bills down.</p>
+          <div class="grid grid-cols-3 gap-2.5 pt-2">
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Highlight</div>
+              <div id="stage-stat-1" class="font-mono font-bold text-sm text-cyanPulse mt-0.5">Offline-safe</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Detail</div>
+              <div id="stage-stat-2" class="font-mono font-bold text-sm text-emeraldCommit mt-0.5">Per-device ID</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-obsidian border border-borderHairline">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Guarantee</div>
+              <div id="stage-stat-3" class="font-mono font-bold text-sm text-amberSchema mt-0.5">No gaps</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7">
+          <div class="rounded-xl bg-obsidian border border-borderHairline overflow-hidden">
+            <div class="px-4 py-2.5 bg-slateElevated border-b border-borderHairline flex items-center justify-between">
+              <span id="stage-code-header" class="font-mono text-xs text-cyanPulse font-semibold">device_identity.yaml</span>
+              <span id="stage-code-tag" class="font-mono text-[11px] text-slate-400">Per-device credentials</span>
+            </div>
+            <pre id="stage-code-body" class="p-4 font-mono text-xs text-slate-300 overflow-x-auto leading-relaxed">device_id:       vin_MH12EV9041
+tenant:          ev_fleet_in
+auth:            per-device certificate
+offline_buffer:  on        # flushes on reconnect
+payload:         compact binary (far smaller than JSON)</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 7. TECHNICAL FAQ ACCORDION (#faq)                                     -->
+  <!-- ===================================================================== -->
+  <section id="faq" class="py-20 border-b border-borderHairline">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-12">
+        <span class="font-mono text-xs uppercase tracking-wider text-cyanPulse">Technical FAQ</span>
+        <h2 class="font-bold text-3xl text-white mt-1.5">
+          Questions CTOs &amp; Data Architects ask first.
+        </h2>
+      </div>
+
+      <div class="space-y-3">
+        <!-- FAQ 1 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(0)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">How do you avoid the small-files problem?</span>
+            <span id="faq-icon-0" class="font-mono text-cyanPulse text-lg shrink-0">−</span>
+          </button>
+          <div id="faq-body-0" class="px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Devices never write directly to object storage. Our pipeline batches incoming events and writes compressed columnar files on configurable time and size thresholds. Fast commits keep data fresh, and background compaction merges the small files into right-sized ones for cheap, fast queries.
+          </div>
+        </div>
+
+        <!-- FAQ 2 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(1)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">How does the Outbound-Only BYOC security model work?</span>
+            <span id="faq-icon-1" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-1" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            You do not open a single inbound firewall port or share S3 write credentials with our control plane. A lightweight operator inside your VPC initiates outbound HTTPS (port 443) heartbeats to pull schema configs and software updates, while all raw device payloads and data files stay strictly inside your cloud account.
+          </div>
+        </div>
+
+        <!-- FAQ 3 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(2)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">Which query engines work with Daakline's tables?</span>
+            <span id="faq-icon-2" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-2" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Every table is stored in your own bucket in an open, vendor-neutral format with standard open interfaces—giving you instant, zero-copy access from DuckDB, Trino, Apache Spark, Snowflake, ClickHouse, and Databricks with zero export fees or lock-in.
+          </div>
+        </div>
+
+        <!-- FAQ 4 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(3)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">What does the 7-day pilot onboarding look like?</span>
+            <span id="faq-icon-3" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-3" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Our founding systems engineers work directly with your team: <strong class="text-white">Day 1: Connect devices</strong> (bridge live devices or replay existing traffic), <strong class="text-white">Day 3: Tables Live</strong> (our pipeline committing to your S3/GCS), and <strong class="text-white">Day 7: Custom Dashboards</strong> (query via DuckDB/Trino and verify cost &amp; latency gains).
+          </div>
+        </div>
+
+        <!-- FAQ 5 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(4)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">Can you handle wearables that sync hours or days late?</span>
+            <span id="faq-icon-4" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-4" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            Yes. Wearables buffer data offline and upload in bursts, so every row is partitioned by its <strong class="text-white">event time</strong>, not its arrival time. Late rows inside a configurable window are written to the correct day; rows outside it (or with a corrupt timestamp) are routed to a dead-letter topic you can inspect and replay, never silently lost.
+          </div>
+        </div>
+
+        <!-- FAQ 6 -->
+        <div class="rounded-2xl bg-slateCard border border-borderHairline overflow-hidden">
+          <button onclick="toggleFaq(5)" class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer">
+            <span class="font-semibold text-base text-white">How do you connect Bluetooth wearables? And what about health-data privacy?</span>
+            <span id="faq-icon-5" class="font-mono text-cyanPulse text-lg shrink-0">+</span>
+          </button>
+          <div id="faq-body-5" class="hidden px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-borderHairline/50 pt-3">
+            BLE devices talk to a phone app or hub; our SDK there buffers, de-duplicates and publishes over a secure connection. With BYOC, raw samples land only in your own cloud bucket. We recommend pseudonymous subject IDs and a consent column. Daakline is data infrastructure, not a medical device: your own compliance team and regulator decide what is permitted for your product.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 8. PRODUCTION FOOTER                                                  -->
+  <!-- ===================================================================== -->
+  <footer class="py-12 bg-obsidian/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-8 border-b border-borderHairline">
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2.5">
+            <svg class="h-6 w-auto shrink-0" viewBox="-2 16 68 32" aria-hidden="true"><defs><linearGradient id="lgF" x1="4" y1="0" x2="60" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#10B981"/></linearGradient></defs><path d="M6 32H46" stroke="url(#lgF)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/><path d="M6 32L0.5 25.5M15 32L9.5 25.5M6 32L0.5 38.5M15 32L9.5 38.5" stroke="url(#lgF)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.6"/><path d="M44 20L63 32L44 44Z" fill="url(#lgF)" stroke="url(#lgF)" stroke-width="3" stroke-linejoin="round"/></svg>
+            <span class="text-lg tracking-tight text-white"><span class="font-extrabold">Daak</span><span class="font-medium text-transparent bg-clip-text bg-gradient-to-r from-cyanPulse to-emeraldCommit">line</span></span>
+          </div>
+          <p class="text-sm text-slate-400">Let your devices speak directly to your lakehouse.</p>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-6 text-sm text-slate-300">
+          <a href="#verticals" class="hover:text-cyanPulse transition">Verticals</a>
+          <a href="#deployment" class="hover:text-cyanPulse transition">Deployment</a>
+          <a href="#sandbox" class="hover:text-cyanPulse transition">Live Demo</a>
+          <a href="#architecture" class="hover:text-cyanPulse transition">Under the Hood</a>
+          <a href="#faq" class="hover:text-cyanPulse transition">FAQ</a>
+          <a href="mailto:sourav@daakline.in" class="font-mono text-xs text-cyanPulse hover:text-sky-300 transition">sourav@daakline.in</a>
+        </nav>
+      </div>
+
+      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <span>© 2026 Daakline (daakline.in)</span>
+        <span class="font-mono">Open table format • Your cloud • Your data</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- PILOT / DEMO REQUEST MODAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="demo-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slateCard border border-borderHairline rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <button onclick="closeDemoModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white font-mono text-sm cursor-pointer" aria-label="Close modal">✕</button>
+      <span class="font-mono text-xs text-cyanPulse uppercase">Pilot &amp; Architecture Walkthrough</span>
+      <h3 class="font-bold text-2xl text-white mt-1">Book an Architecture Demo</h3>
+      <p class="text-xs text-slate-400 mt-1.5">Share your primary vertical and cloud environment so we can tailor the live pipeline demo.</p>
+
+      <form id="demo-form" onsubmit="submitDemoForm(event)" class="mt-5 space-y-4">
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Full Name</label>
+          <input type="text" required placeholder="Aarav Mehta" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Work Email</label>
+          <input type="email" required placeholder="cto@company.io" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Vertical</label>
+          <select class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse">
+            <option>EV &amp; Connected Mobility</option>
+            <option>Industrial IoT</option>
+            <option>Logistics &amp; Cold-Chain</option>
+            <option>General IoT</option>
+            <option>Wearables &amp; Health</option>
+            <option>Smart Home, Energy &amp; Agriculture</option>
+            <option>Other / Not sure yet</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Deployment Preference</label>
+          <select class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-borderHairline text-sm text-white focus:outline-none focus:border-cyanPulse">
+            <option>Outbound-Only BYOC (AWS / GCP / Azure)</option>
+            <option>Managed Cloud</option>
+            <option>Air-Gapped On-Prem</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-cyanPulse hover:bg-sky-300 text-obsidian font-bold text-sm transition cursor-pointer">
+          Request Pilot &amp; Demo
+        </button>
+      </form>
+      <div id="demo-success-msg" class="hidden mt-4 p-3 rounded-xl bg-emeraldCommit/15 border border-emeraldCommit/40 text-emeraldCommit text-xs font-mono">
+        ✓ Request received! Our engineering team will reach out from sourav@daakline.in with calendar slots.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VANILLA JAVASCRIPT INTERACTIVITY                                      -->
+  <!-- ===================================================================== -->
+  <script>
+    // 1. 5-Stage Telemetry Pipeline Data
+    const pipelineStages = [
+      {
+        badge: 'STEP 01 OF 05 • DEVICES',
+        title: 'Secure, offline-safe device ingestion',
+        desc: 'Every device gets its own identity and a lightweight SDK. Readings are buffered locally through connectivity drops and delivered in order on reconnect, in compact payloads that keep cellular data bills down.',
+        stat1: 'Offline-safe', stat2: 'Per-device ID', stat3: 'No gaps',
+        header: 'device_identity.yaml', tag: 'Per-device credentials',
+        code: `device_id:       vin_MH12EV9041\ntenant:          ev_fleet_in\nauth:            per-device certificate\noffline_buffer:  on        # flushes on reconnect\npayload:         compact binary (far smaller than JSON)`
+      },
+      {
+        badge: 'STEP 02 OF 05 • DURABLE BUFFER',
+        title: 'A durable buffer between devices and your lake',
+        desc: 'Incoming events are stored durably the moment they arrive, so a traffic burst, a slow query engine or a restart never loses data. Anything can be replayed from the buffer.',
+        stat1: 'Burst-proof', stat2: 'Replayable', stat3: 'Replicated',
+        header: 'buffer_status.json', tag: 'Isolated per tenant',
+        code: `{\n  "tenant": "ev_fleet_in",\n  "partitions": 32,\n  "replicated": true,\n  "backlog_records": 0\n}`
+      },
+      {
+        badge: 'STEP 03 OF 05 • VALIDATE & BATCH',
+        title: 'Validated, typed and batched into right-sized files',
+        desc: 'Events are checked against your schema. Late or malformed ones go to a review queue instead of being dropped, and the rest are written as compressed columnar files that queries can read fast.',
+        stat1: '~1 s batches', stat2: 'Schema-checked', stat3: 'Compressed',
+        header: 'tenant_schema.yaml', tag: 'Configuration, not code',
+        code: `table:            ev_fleet.bms_telemetry\ncolumns:          [vehicle_vin, event_ts, soc_percent, max_cell_temp_c]\npartition:        days(event_ts)\nlate_data_window: 3 days\non_invalid:       send_to_review_queue`
+      },
+      {
+        badge: 'STEP 04 OF 05 • OPEN TABLES',
+        title: 'Atomic commits into open tables in your own bucket',
+        desc: 'Each batch becomes one atomic commit to an open table in your own bucket, saved together with a progress marker, so a crash can never lose or double-count a row. Time travel, schema evolution and compaction come built in.',
+        stat1: 'Atomic commits', stat2: 'Open format', stat3: 'Your bucket',
+        header: 'table_commit.json', tag: 's3://customer-lakehouse-prod/telemetry/',
+        code: `{
+  "table": "telemetry.device_events",
+  "version": 1482,
+  "partitioned_by": ["days(event_ts)"],
+  "last_commit": { "operation": "append", "rows_added": 250000 }
+}`
+      },
+      {
+        badge: 'STEP 05 OF 05 • SQL & ALERTS',
+        title: 'SQL queries and alerts on fresh data',
+        desc: 'Query fresh device data with the tools your team already uses, while threshold rules flag battery heat, vibration or cold-chain excursions within seconds.',
+        stat1: 'Seconds-fresh', stat2: '5+ engines', stat3: 'Webhook alerts',
+        header: 'fleet_health_query.sql', tag: 'DuckDB / Trino / Snowflake compatible',
+        code: `SELECT date_trunc('minute', event_ts) AS window_min,\n       COUNT(DISTINCT device_id) AS active_devices,\n       MAX(metric_val) AS peak_reading\nFROM lakehouse.prod.device_telemetry\nWHERE event_ts >= NOW() - INTERVAL '1' HOUR\nGROUP BY 1 ORDER BY 1 DESC;`
+      }
+    ];
+
+    function selectPipelineStage(idx) {
+      const stage = pipelineStages[idx];
+      if (!stage) return;
+
+      document.querySelectorAll('.stage-card').forEach((card, i) => {
+        if (i === idx) {
+          card.classList.remove('bg-slateCard', 'border', 'border-borderHairline');
+          card.classList.add('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        } else {
+          card.classList.add('bg-slateCard', 'border', 'border-borderHairline');
+          card.classList.remove('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        }
+      });
+
+      document.getElementById('stage-badge').textContent = stage.badge;
+      document.getElementById('stage-title').textContent = stage.title;
+      document.getElementById('stage-desc').textContent = stage.desc;
+      document.getElementById('stage-stat-1').textContent = stage.stat1;
+      document.getElementById('stage-stat-2').textContent = stage.stat2;
+      document.getElementById('stage-stat-3').textContent = stage.stat3;
+      document.getElementById('stage-code-header').textContent = stage.header;
+      document.getElementById('stage-code-tag').textContent = stage.tag;
+      document.getElementById('stage-code-body').textContent = stage.code;
+    }
+
+    // 2. 4-Vertical Solution Grid Data
+    const verticalConfigs = {
+      ev: {
+        tag: 'EV & CONNECTED MOBILITY',
+        headline: 'High-Frequency Battery Pack & Motor Controller Telemetry',
+        kpi: '● Outcome: 42% faster thermal runaway detection',
+        partition: 'PARTITIONED BY (days(event_ts), bucket(16, vehicle_vin))',
+        protoFile: 'ev_bms_frame.schema.yaml',
+        protoCode: `schema: BmsFrame\ncolumns:\n  vehicle_vin: string\n  event_ts: timestamp\n  soc_percent: float\n  pack_voltage_v: float\n  max_cell_temp_c: float\n  motor_rpm: int`,
+        sqlFile: 'lakehouse.ev_fleet.bms_telemetry_v2',
+        sqlCode: `SELECT vehicle_vin,\n       ROUND(AVG(max_cell_temp_c), 2) AS avg_temp_c,\n       MIN(soc_percent) AS min_soc\nFROM lakehouse.ev_fleet.bms_telemetry_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '15' MINUTE\nGROUP BY vehicle_vin\nHAVING MAX(max_cell_temp_c) > 46.5;`,
+        alertTitle: 'ALERT TRIGGERED • CELL THERMAL GRADIENT EXCEEDED',
+        alertDesc: 'VIN <span class="font-mono text-white">MH12EV9041</span> reported <span class="font-mono text-amberSchema">48.2°C</span> max cell temp during fast-charging. Webhook dispatched to Fleet Ops &amp; BMS derating command queued.'
+      },
+      iiot: {
+        tag: 'INDUSTRIAL IOT',
+        headline: 'Sub-Second CNC Spindle Vibration & PLC Power Telemetry',
+        kpi: '● Outcome: 31% reduction in unplanned line downtime',
+        partition: 'PARTITIONED BY (days(event_ts), bucket(16, machine_id))',
+        protoFile: 'cnc_spindle_telemetry.schema.yaml',
+        protoCode: `schema: SpindleSample\ncolumns:\n  machine_id: string\n  event_ts: timestamp\n  rms_vibration_g: float\n  spindle_current_a: float\n  coolant_temp_c: float\n  cycle_count: int`,
+        sqlFile: 'lakehouse.factory_pune.cnc_vibration_v2',
+        sqlCode: `SELECT machine_id,\n       ROUND(STDDEV(rms_vibration_g), 4) AS vib_drift,\n       MAX(spindle_current_a) AS peak_amp\nFROM lakehouse.factory_pune.cnc_vibration_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '1' HOUR\nGROUP BY machine_id\nHAVING STDDEV(rms_vibration_g) > 0.185;`,
+        alertTitle: 'ALERT TRIGGERED • BEARING HARMONIC DRIFT DETECTED',
+        alertDesc: 'CNC <span class="font-mono text-white">PUNE-LINE4-M07</span> exceeded <span class="font-mono text-amberSchema">0.21g</span> RMS vibration baseline. Maintenance ticket created in SAP PM before tool breakage.'
+      },
+      logistics: {
+        tag: 'LOGISTICS & COLD-CHAIN',
+        headline: 'Continuous Reefer Temperature Compliance & Route SLA Auditing',
+        kpi: '● Outcome: 99.94% cold-chain audit SLA compliance',
+        partition: 'PARTITIONED BY (days(event_ts), bucket(16, container_id))',
+        protoFile: 'reefer_pod_telemetry.schema.yaml',
+        protoCode: `schema: ReeferBeacon\ncolumns:\n  container_id: string\n  event_ts: timestamp\n  latitude: double\n  longitude: double\n  cargo_temp_c: float\n  door_ajar: boolean`,
+        sqlFile: 'lakehouse.coldchain.reefer_events_v2',
+        sqlCode: `SELECT container_id,\n       MAX(cargo_temp_c) AS max_cargo_temp,\n       SUM(CASE WHEN door_ajar THEN 1 ELSE 0 END) AS door_events\nFROM lakehouse.coldchain.reefer_events_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '4' HOUR\nGROUP BY container_id\nHAVING MAX(cargo_temp_c) > -18.0;`,
+        alertTitle: 'ALERT TRIGGERED • PHARMA REEFER THRESHOLD EXCURSION',
+        alertDesc: 'Container <span class="font-mono text-white">CONT-BLR-4419</span> rose to <span class="font-mono text-amberSchema">-16.4°C</span> on NH-48. Automated driver SMS &amp; dispatch escalation triggered.'
+      },
+      iot: {
+        tag: 'GENERAL IOT',
+        headline: 'Million-Device Smart Meter & Solar Inverter Fleet Compaction',
+        kpi: '● Outcome: 68% lower S3 storage & query scan cost',
+        partition: 'PARTITIONED BY (days(event_ts), bucket(16, node_serial))',
+        protoFile: 'grid_inverter_tick.schema.yaml',
+        protoCode: `schema: InverterTick\ncolumns:\n  node_serial: string\n  event_ts: timestamp\n  active_power_kw: float\n  grid_voltage_v: float\n  power_factor: float\n  firmware_rev: int`,
+        sqlFile: 'lakehouse.smartgrid.inverter_ticks_v2',
+        sqlCode: `SELECT DATE_TRUNC('hour', event_ts) AS hour_bucket,\n       COUNT(DISTINCT node_serial) AS reporting_nodes,\n       ROUND(SUM(active_power_kw) / 1000, 2) AS total_mw\nFROM lakehouse.smartgrid.inverter_ticks_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '24' HOUR\nGROUP BY 1 ORDER BY 1 DESC;`,
+        alertTitle: 'ALERT TRIGGERED • SUBSTATION VOLTAGE SAG CLUSTER',
+        alertDesc: '142 inverters in <span class="font-mono text-white">ZONE-WEST-09</span> reported <span class="font-mono text-amberSchema">194.2V</span> grid sag simultaneously. Grid telemetry event logged to your lakehouse.'
+      },
+      wearables: {
+        tag: 'WEARABLES & HEALTH',
+        headline: 'Continuous Vitals From Watches, Rings & Patches, Safe Against Offline Sync Bursts',
+        kpi: '● Outcome: Minutes-old vitals, queryable with plain SQL',
+        partition: 'PARTITIONED BY (days(event_ts), bucket(16, subject_id))',
+        protoFile: 'wearable_vitals.schema.yaml',
+        protoCode: `schema: VitalsSample\ncolumns:\n  subject_id: string   # pseudonymous\n  device_id: string\n  event_ts: timestamp   # device clock\n  heart_rate_bpm: int\n  hrv_rmssd_ms: float\n  spo2_percent: float\n  skin_temp_c: float\n  fall_detected: boolean\n  consent_research: boolean`,
+        sqlFile: 'lakehouse.wearables.vitals_v2',
+        sqlCode: `SELECT subject_id,\n       MIN(spo2_percent)   AS min_spo2,\n       MAX(heart_rate_bpm) AS peak_hr\nFROM lakehouse.wearables.vitals_v2\nWHERE event_ts >= CURRENT_TIMESTAMP - INTERVAL '10' MINUTE\nGROUP BY subject_id\nHAVING MIN(spo2_percent) < 90\n    OR MAX(heart_rate_bpm) > 150;`,
+        alertTitle: 'REVIEW FLAG • SUSTAINED LOW SpO₂ + ELEVATED HEART RATE',
+        alertDesc: 'Subject <span class="font-mono text-white">S-48213</span> averaged <span class="font-mono text-amberSchema">88% SpO₂</span> at <span class="font-mono text-amberSchema">154 bpm</span> for 6 minutes. Care-team notification queued; 3 hours of backfilled samples from an offline sync were merged into the correct day.'
+      }
+    };
+
+    const verticalCases = {"ev": {"color": "cyan", "title": "EV &amp; Connected Mobility", "items": [["FLEET HEALTH", "Battery health &amp; warranty", "Track state of health, cell imbalance and degradation per pack to plan service and settle warranty claims with evidence.", "SoC • SoH • cell temp"], ["SAFETY", "Fast-charging thermal protection", "Catch abnormal cell heating while charging and derate before it becomes an incident.", "cell temp • current • voltage"], ["OPERATIONS", "Trip, route &amp; energy analytics", "Energy per km, idle time and driver behaviour across 2W, 3W and commercial fleets.", "GPS • speed • kWh"], ["CHARGING", "Charger network uptime", "Fault codes and session data from public and depot chargers, with uptime reports per site.", "kW • faults • sessions"]]}, "iiot": {"color": "amber", "title": "Industrial IoT", "items": [["MAINTENANCE", "Predictive maintenance", "Spot vibration and current drift on CNCs, pumps and motors days before a failure.", "vibration • amps • temp"], ["ENERGY", "Energy per machine &amp; shift", "Attribute power use to machines, lines and products to cut cost and carbon.", "kW • kWh • cycles"], ["QUALITY", "Traceability &amp; process quality", "Tie every unit to the exact process conditions it was made under, for audits and recalls.", "setpoints • batch • sensors"], ["ON-PREM", "Air-gapped plant analytics", "Run the whole pipeline inside plants that cannot send data outside.", "PLC • Modbus • OPC-UA"]]}, "logistics": {"color": "emerald", "title": "Logistics &amp; Cold-Chain", "items": [["COLD CHAIN", "Reefer temperature compliance", "Continuous temperature and door history per container, with audit-ready evidence for pharma and food.", "temp • door • GPS"], ["ROUTE SLA", "Geofence dwell &amp; ETA tracking", "Dwell times at hubs, delays by lane and SLA breaches across millions of shipments.", "GPS • geofence • ETA"], ["STORAGE", "Cold stores, retail &amp; smart buildings", "Freezer, HVAC and footfall sensors with compliance-grade history and instant out-of-range queries.", "temp • humidity • CO₂"], ["ASSETS", "Asset &amp; trailer tracking", "Where every pallet, trailer and returnable asset is, and how long it sat idle.", "BLE • GPS • motion"]]}, "iot": {"color": "purple", "title": "General IoT", "items": [["ENERGY", "Smart meters &amp; home energy", "Meters, heat pumps and appliances reporting every few seconds, aggregated per home, feeder or tariff.", "kW • voltage • state"], ["GRID", "Solar inverter fleets", "Output, voltage sag and fault patterns across millions of inverters.", "kW • power factor • faults"], ["AGRITECH", "Precision agriculture &amp; livestock", "Soil probes, weather stations and collar tags in low-connectivity fields that sync in bursts.", "moisture • temp • GPS"], ["XR &amp; AUDIO", "Smart glasses, earbuds &amp; headsets", "Interaction, motion and quality-of-experience telemetry for product analytics and model training.", "IMU • latency • battery"]]}, "wearables": {"color": "rose", "title": "Wearables &amp; Health", "items": [["FITNESS &amp; SLEEP", "Consumer fitness &amp; sleep apps", "Billions of heart-rate and sleep-stage samples turned into cohort analytics, personal baselines and weekly insights.", "HR • HRV • sleep • steps"], ["REMOTE CARE", "Remote patient monitoring", "Vitals from home-use patches and pulse oximeters; flag SpO₂ or rhythm drift for your clinical team to review.", "SpO₂ • ECG • BP • weight"], ["WORKER SAFETY", "Industrial safety bands", "Heat-stress, fall, man-down and gas-exposure signals from workers on plant floors, mines and sites.", "IMU • skin temp • gas • SOS"], ["ELDER CARE", "Fall detection &amp; assisted living", "Pendants and watches that detect falls and routine changes, with a queryable history for caregivers.", "IMU • location • inactivity"], ["CLINICAL TRIALS", "Digital endpoints for trials", "Continuous, time-stamped sensor data in an open, auditable table instead of periodic site visits.", "gait • activity • sleep • HR"], ["SPORTS", "Athlete performance &amp; load", "Training load, recovery and injury-risk analytics across a squad or a league.", "HRV • GPS • accel • strain"], ["DRIVER SAFETY", "Driver fatigue &amp; fleet wellness", "Bands and in-cab sensors for drowsiness and stress, joined with trip, route and shift data.", "HR • HRV • blink rate • trips"], ["INSURANCE", "Wellness &amp; usage-based insurance", "Consent-based activity programmes and scoring with an audit trail you can reproduce for any past date.", "steps • drive score • consent"]]}};
+    const caseTheme = {
+      cyan:    ['bg-cyanPulse/15', 'text-cyanPulse', 'hover:border-cyanPulse/40'],
+      amber:   ['bg-amberSchema/15', 'text-amberSchema', 'hover:border-amberSchema/40'],
+      emerald: ['bg-emeraldCommit/15', 'text-emeraldCommit', 'hover:border-emeraldCommit/40'],
+      purple:  ['bg-purple-500/15', 'text-purple-300', 'hover:border-purple-400/40'],
+      rose:    ['bg-rose-500/15', 'text-rose-300', 'hover:border-rose-400/40']
+    };
+    function renderVerticalExtras(key) {
+      const c = verticalCases[key]; if (!c) return;
+      const t = caseTheme[c.color];
+      document.getElementById('vert-cases-title').innerHTML = 'What teams build with ' + c.title;
+      document.getElementById('vert-cases').innerHTML = c.items.map((i) => `
+        <div class="p-5 rounded-2xl bg-slateCard hover:bg-slateElevated border border-borderHairline ${t[2]} transition flex flex-col justify-between">
+          <div>
+            <span class="font-mono text-[10px] px-2 py-0.5 rounded ${t[0]} ${t[1]}">${i[0]}</span>
+            <h4 class="font-bold text-base text-white mt-3">${i[1]}</h4>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">${i[2]}</p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-borderHairline font-mono text-[11px] text-slate-400">${i[3]}</div>
+        </div>`).join('');
+      document.getElementById('wearables').classList.toggle('hidden', key !== 'wearables');
+    }
+
+    function selectVertical(key) {
+      const v = verticalConfigs[key];
+      if (!v) return;
+
+      document.querySelectorAll('.vert-card').forEach(card => {
+        card.classList.remove('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+        card.classList.add('bg-slateCard', 'border', 'border-borderHairline');
+      });
+      const activeCard = document.getElementById('vert-card-' + key);
+      activeCard.classList.remove('bg-slateCard', 'border', 'border-borderHairline');
+      activeCard.classList.add('bg-slateElevated', 'border-2', 'border-cyanPulse', 'active-node-glow');
+
+      document.getElementById('vert-inspector-tag').textContent = v.tag;
+      document.getElementById('vert-inspector-headline').textContent = v.headline;
+      document.getElementById('vert-kpi-pill').textContent = v.kpi;
+      document.getElementById('vert-proto-filename').textContent = v.protoFile;
+      document.getElementById('vert-proto-code').textContent = v.protoCode;
+      document.getElementById('vert-sql-filename').textContent = v.sqlFile;
+      document.getElementById('vert-partition').textContent = v.partition;
+      document.getElementById('vert-sql-code').textContent = v.sqlCode;
+      document.getElementById('vert-alert-title').textContent = v.alertTitle;
+      document.getElementById('vert-alert-desc').innerHTML = v.alertDesc;
+      renderVerticalExtras(key);
+    }
+
+    // 3. Interactive Device -> SQL Sandbox
+    let arrowBuffer = [];
+    let committedRows = [
+      { id: 'vin_MH12EV9041', vertical: 'EV_BMS', val: '41.8 °C', status: 'OK', snap: 'snap_849201' },
+      { id: 'cnc_PUNE_M07', vertical: 'IIOT_VIB', val: '0.142 g', status: 'OK', snap: 'snap_849201' },
+      { id: 'reefer_BLR4419', vertical: 'COLD_CHN', val: '-19.4 °C', status: 'OK', snap: 'snap_849201' }
+    ];
+    let rawPackets = [
+      { ts: '12:00:02.114', id: 'vin_MH12EV9041', bytes: '46B', payload: '{ soc: 84.2, cell_temp: 41.8 }' },
+      { ts: '12:00:02.309', id: 'cnc_PUNE_M07', bytes: '38B', payload: '{ vib_g: 0.142, amp: 18.4 }' },
+      { ts: '12:00:02.512', id: 'reefer_BLR4419', bytes: '52B', payload: '{ cargo_c: -19.4, door: 0 }' }
+    ];
+    let totalFrames = 3;
+    let snapshotCounter = 1;
+    let currentSnapId = 'snap_849201';
+    let autoStreamInterval = null;
+
+    const sampleDevices = [
+      { id: 'vin_KA01EV3310', vertical: 'EV_BMS', gen: () => ({ val: (38 + Math.random() * 11).toFixed(1) + ' °C', warn: (v) => parseFloat(v) > 46.5 }) },
+      { id: 'cnc_CHKN_L2', vertical: 'IIOT_VIB', gen: () => ({ val: (0.11 + Math.random() * 0.12).toFixed(3) + ' g', warn: (v) => parseFloat(v) > 0.20 }) },
+      { id: 'reefer_DEL882', vertical: 'COLD_CHN', gen: () => ({ val: (-21 + Math.random() * 5).toFixed(1) + ' °C', warn: (v) => parseFloat(v) > -18.0 }) },
+      { id: 'band_HR_A2F4', vertical: 'WEARABLE', gen: () => ({ val: Math.round(62 + Math.random() * 100) + ' bpm', warn: (v) => parseInt(v) > 150 }) },
+      { id: 'inv_GJ05_991', vertical: 'GRID_IOT', gen: () => ({ val: (228 + Math.random() * 8).toFixed(1) + ' kW', warn: () => false }) }
+    ];
+
+    function renderSandbox() {
+      document.getElementById('buffer-count').textContent = `${arrowBuffer.length} / 10`;
+      document.getElementById('snapshot-count').textContent = snapshotCounter;
+      document.getElementById('committed-row-count').textContent = committedRows.length;
+      document.getElementById('total-ingested-badge').textContent = `Frames: ${totalFrames}`;
+      document.getElementById('latest-snapshot-id').textContent = currentSnapId;
+      document.getElementById('buffer-progress-bar').style.width = `${(arrowBuffer.length / 10) * 100}%`;
+
+      const rawContainer = document.getElementById('raw-stream-log');
+      rawContainer.innerHTML = rawPackets.slice(0, 8).map(p => `
+        <div class="p-2.5 rounded-lg bg-slateCard/90 border border-borderHairline flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-cyanPulse font-semibold">${p.id}</span>
+            <span class="text-slate-400">${p.ts} • <span class="text-amberSchema">${p.bytes}</span></span>
+          </div>
+          <div class="text-slate-300 text-[11px] truncate">${p.payload}</div>
+        </div>
+      `).join('');
+
+      const tbody = document.getElementById('sql-tbody');
+      tbody.innerHTML = committedRows.slice(0, 8).map(r => `
+        <tr class="hover:bg-slateCard/60 transition">
+          <td class="py-2.5 px-3.5 text-cyanPulse font-semibold">${r.id}</td>
+          <td class="py-2.5 px-3.5 text-slate-400">${r.vertical}</td>
+          <td class="py-2.5 px-3.5 text-white">${r.val}</td>
+          <td class="py-2.5 px-3.5">
+            <span class="px-2 py-0.5 rounded text-[10px] ${r.status === 'ALERT' ? 'bg-roseDanger/20 text-roseDanger border border-roseDanger/40' : 'bg-emeraldCommit/15 text-emeraldCommit'}">
+              ${r.status}
+            </span>
+          </td>
+          <td class="py-2.5 px-3.5 text-slate-400">${r.snap}</td>
+        </tr>
+      `).join('');
+    }
+
+    function emitPackets(count) {
+      for (let i = 0; i < count; i++) {
+        const dev = sampleDevices[Math.floor(Math.random() * sampleDevices.length)];
+        const reading = dev.gen();
+        const isAlert = reading.warn(reading.val);
+        const now = new Date();
+        const ts = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+        totalFrames++;
+        rawPackets.unshift({
+          ts,
+          id: dev.id,
+          bytes: '44B',
+          payload: `{ vertical: "${dev.vertical}", reading: "${reading.val}" }`
+        });
+
+        arrowBuffer.push({
+          id: dev.id,
+          vertical: dev.vertical,
+          val: reading.val,
+          status: isAlert ? 'ALERT' : 'OK'
+        });
+
+        if (arrowBuffer.length >= 10) {
+          forceFlushBuffer();
+        }
+      }
+      renderSandbox();
+    }
+
+    function forceFlushBuffer() {
+      if (arrowBuffer.length === 0) return;
+      snapshotCounter++;
+      currentSnapId = 'snap_' + (849200 + snapshotCounter);
+      const flushed = arrowBuffer.map(item => ({ ...item, snap: currentSnapId }));
+      committedRows = [...flushed.reverse(), ...committedRows];
+      arrowBuffer = [];
+      renderSandbox();
+    }
+
+    function toggleAutoStream() {
+      const btnLabel = document.getElementById('auto-stream-label');
+      const dot = document.getElementById('auto-stream-dot');
+      if (autoStreamInterval) {
+        clearInterval(autoStreamInterval);
+        autoStreamInterval = null;
+        btnLabel.textContent = 'Start Auto-Stream';
+        dot.classList.remove('animate-ping');
+      } else {
+        emitPackets(2);
+        autoStreamInterval = setInterval(() => emitPackets(2), 950);
+        btnLabel.textContent = 'Stop Auto-Stream';
+        dot.classList.add('animate-ping');
+      }
+    }
+
+    // 4. FAQ Accordion
+    function toggleFaq(index) {
+      const body = document.getElementById('faq-body-' + index);
+      const icon = document.getElementById('faq-icon-' + index);
+      const isHidden = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !isHidden);
+      icon.textContent = isHidden ? '−' : '+';
+    }
+
+    // Compact nav menu
+    function toggleMenu() {
+      const m = document.getElementById('mobile-menu'), b = document.getElementById('menu-btn');
+      const open = m.classList.toggle('hidden') === false;
+      b.setAttribute('aria-expanded', open);
+    }
+
+    // 5. Demo Modal Helpers
+    function openDemoModal() {
+      document.getElementById('demo-success-msg').classList.add('hidden');
+      document.getElementById('demo-form').reset();
+      document.getElementById('demo-modal').classList.remove('hidden');
+    }
+    function closeDemoModal() {
+      document.getElementById('demo-modal').classList.add('hidden');
+    }
+    function submitDemoForm(e) {
+      e.preventDefault();
+      document.getElementById('demo-success-msg').classList.remove('hidden');
+    }
+
+    // 6. Clipboard Helper
+    function copyCommand(elementId, btn) {
+      const text = document.getElementById(elementId).textContent;
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const original = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = original; }, 1600);
+    }
+
+    // 7. Live animations (simulated) -------------------------------------
+    (function () {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const fmt = (n) => Math.round(n).toLocaleString('en-US');
+      const vis = {};                       // section visibility
+      function watch(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        vis[id] = false;
+        new IntersectionObserver((es) => { vis[id] = es[0].isIntersecting; }, { threshold: 0.05 }).observe(el);
+      }
+      ['wearables'].forEach(watch);
+      const on = (id) => vis[id] && !document.hidden;
+
+      // ===== B. Wearable ECG ===========================================
+      const cv = document.getElementById('ecg-canvas');
+      if (cv) {
+        const ctx = cv.getContext('2d');
+        let W = 0, H = 0, buf = [], hr = 72, phase = 0, lastT = performance.now(), hrT = 0;
+        function size() {
+          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+          W = Math.max(200, Math.floor(r.width)); H = Math.floor(r.height) || 128;
+          cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+          buf = new Array(W).fill(0);
+        }
+        size(); new ResizeObserver(size).observe(cv);
+        const g = (x, c, w, a) => a * Math.exp(-Math.pow((x - c) / w, 2));
+        const beat = (x) => g(x, .16, .035, .13) + g(x, .27, .012, -.12) + g(x, .30, .014, 1) + g(x, .335, .014, -.25) + g(x, .56, .05, .26);
+        function ecgFrame(now) {
+          const dt = Math.min((now - lastT) / 1000, .05); lastT = now;
+          if (on('wearables') || reduce === false && vis.wearables) {
+            if (on('wearables') && !reduce) {
+              hrT += dt;
+              if (hrT > 1.2) { hrT = 0; hr = Math.max(64, Math.min(80, hr + (Math.random() - .5) * 3)); 
+                document.getElementById('ecg-hr').textContent = Math.round(hr);
+                document.getElementById('ecg-spo2').textContent = 97 + Math.round(Math.random() * 2);
+                document.getElementById('ecg-hrv').textContent = 38 + Math.round(Math.random() * 10); }
+              const px = Math.max(1, Math.round(dt * 130));
+              for (let k = 0; k < px; k++) {
+                phase += (hr / 60) / 130; if (phase >= 1) phase -= 1;
+                buf.push(beat(phase) + (Math.random() - .5) * .02); buf.shift();
+              }
+              ctx.clearRect(0, 0, W, H);
+              ctx.strokeStyle = 'rgba(148,163,184,.10)'; ctx.lineWidth = 1;
+              for (let x = 0; x < W; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+              ctx.strokeStyle = '#FB7185'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+              for (let x = 0; x < buf.length; x++) { const y = H * .72 - buf[x] * H * .55; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+              ctx.stroke();
+            }
+          }
+          requestAnimationFrame(ecgFrame);
+        }
+        requestAnimationFrame(ecgFrame);
+      }
+
+      // ===== D. Wearables vertical: animated heartbeat background ======
+      const wb = document.getElementById('wear-bg');
+      if (wb) {
+        const wc = wb.getContext('2d');
+        let bw = 0, bh = 0, bt = 0, blast = performance.now();
+        const gg = (x, c, w, a) => a * Math.exp(-Math.pow((x - c) / w, 2));
+        const bt_ = (x) => gg(x, .16, .035, .13) + gg(x, .27, .012, -.12) + gg(x, .30, .014, 1) + gg(x, .335, .014, -.25) + gg(x, .56, .05, .26);
+        const tracks = [
+          { y: .12, beat: 260, v: 70,  amp: .07, a: .16 }, { y: .30, beat: 200, v: 95,  amp: .09, a: .22 },
+          { y: .52, beat: 320, v: 60,  amp: .08, a: .14 }, { y: .72, beat: 230, v: 85,  amp: .10, a: .24 },
+          { y: .90, beat: 280, v: 110, amp: .06, a: .15 }
+        ];
+        function bsize() {
+          const r = wb.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+          bw = Math.max(1, r.width); bh = Math.max(1, r.height); wb.width = bw * d; wb.height = bh * d; wc.setTransform(d, 0, 0, d, 0, 0);
+        }
+        new ResizeObserver(() => { bsize(); bdraw(); }).observe(wb);
+        function bdraw() {
+          wc.clearRect(0, 0, bw, bh);
+          const grad = wc.createLinearGradient(0, 0, bw, 0);
+          grad.addColorStop(0, 'rgba(251,113,133,0)'); grad.addColorStop(.15, 'rgba(251,113,133,1)'); grad.addColorStop(.85, 'rgba(251,113,133,1)'); grad.addColorStop(1, 'rgba(251,113,133,0)');
+          tracks.forEach((tr) => {
+            wc.globalAlpha = tr.a; wc.strokeStyle = grad; wc.lineWidth = 1.6; wc.beginPath();
+            for (let x = 0; x <= bw; x += 3) {
+              const ph = (((x + tr.v * bt) / tr.beat) % 1 + 1) % 1;
+              const y = bh * tr.y - bt_(ph) * bh * tr.amp;
+              x ? wc.lineTo(x, y) : wc.moveTo(x, y);
+            }
+            wc.stroke();
+          });
+          // soft heartbeat rings
+          const pulse = (bt % 1.1) / 1.1;
+          wc.lineWidth = 1.5;
+          for (let k = 0; k < 2; k++) {
+            const p = (pulse + k * .5) % 1;
+            wc.globalAlpha = .22 * (1 - p); wc.strokeStyle = '#FB7185';
+            wc.beginPath(); wc.arc(bw * .86, bh * .2, 14 + p * 150, 0, 6.283); wc.stroke();
+          }
+          wc.globalAlpha = 1;
+        }
+        bsize(); bdraw();
+        if (!reduce) (function bframe(now) {
+          const dt = Math.min((now - blast) / 1000, .05); blast = now;
+          if (on('wearables')) { bt += dt; bdraw(); }
+          requestAnimationFrame(bframe);
+        })(blast);
+      }
+
+      // ===== C. Late data strip =========================================
+      if (document.getElementById('ld-sync')) {
+        const cnt = [0, 0, 0, 0, 0];
+        const msg = document.getElementById('ld-msg');
+        let busy = false;
+        function paint() {
+          const mx = Math.max(8, ...cnt);
+          cnt.forEach((n, i) => {
+            document.getElementById('ld-n-' + i).textContent = n;
+            document.getElementById('ld-b-' + i).style.height = Math.max(2, (n / mx) * 80) + 'px';
+          });
+        }
+        function add(i) { cnt[i]++; paint(); }
+        setInterval(() => { if (on('wearables') && !busy) add(0); }, 900);   // normal live trickle
+        document.getElementById('ld-sync').addEventListener('click', () => {
+          if (busy) return; busy = true;
+          const badge = document.getElementById('ecg-badge');
+          badge.textContent = 'SYNCING BACKLOG'; badge.className = 'px-2 py-0.5 rounded bg-amberSchema/15 text-amberSchema';
+          const items = [];
+          for (let k = 0; k < 48; k++) { const age = Math.random() * 90; items.push(age <= 24 ? 0 : age <= 48 ? 1 : age <= 72 ? 2 : 4); }
+          for (let k = 0; k < 3; k++) items.push(4); // devices whose clock reset to 1970
+          msg.textContent = 'Band reconnected after 3+ days offline, uploading buffered samples…';
+          let n = 0;
+          const iv = setInterval(() => {
+            if (n >= items.length) {
+              clearInterval(iv); busy = false;
+              badge.textContent = 'STREAMING'; badge.className = 'px-2 py-0.5 rounded bg-emeraldCommit/15 text-emeraldCommit';
+              msg.textContent = 'Done: late rows landed in their event-time day. Rows older than the window (or with a bad clock) went to the DLQ for review, not dropped silently.';
+              return;
+            }
+            add(items[n++]);
+          }, reduce ? 0 : 45);
+        });
+        document.getElementById('ld-reset').addEventListener('click', () => {
+          cnt.fill(0); paint(); msg.textContent = 'Rows are bucketed by event time, not arrival time.';
+        });
+        paint();
+      }
+    })();
+
+    // 8. Hero: ambient device network + live fleet feed (simulated) -------
+    (function () {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const hero = document.querySelector('section.bg-grid-pattern');
+      let visible = true;
+      if (hero) new IntersectionObserver((es) => { visible = es[0].isIntersecting; }, { threshold: 0 }).observe(hero);
+      const active = () => visible && !document.hidden;
+      const fmt = (n) => Math.round(n).toLocaleString('en-US');
+
+      // --- ambient canvas: devices pinging, coloured by vertical -----------
+      const cv = document.getElementById('hero-canvas');
+      if (cv) {
+        const ctx = cv.getContext('2d');
+        const COLS = ['56,189,248', '245,158,11', '16,185,129', '251,113,133', '192,132,252']; // ev, iiot, cold-chain, wearable, grid
+        let W = 0, H = 0, nodes = [];
+        function size() {
+          const d = Math.min(window.devicePixelRatio || 1, 2);
+          W = window.innerWidth; H = window.innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+          const n = Math.max(30, Math.min(120, Math.round(W * H / 11000)));
+          nodes = Array.from({ length: n }, () => ({
+            x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .12, vy: (Math.random() - .5) * .12,
+            c: COLS[Math.floor(Math.random() * COLS.length)], r: 2 + Math.random() * 1.8,
+            ping: Math.random() * 6, period: 3 + Math.random() * 5
+          }));
+        }
+        size();
+        let rz = null;
+        window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { size(); draw(); }, 120); });
+        let last = performance.now(), clock = 0;
+        function draw() {
+          ctx.clearRect(0, 0, W, H);
+          for (let i = 0; i < nodes.length; i++) {
+            const a = nodes[i];
+            for (let j = i + 1; j < nodes.length; j++) {
+              const b = nodes[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+              if (d2 < 170 * 170) {
+                ctx.strokeStyle = 'rgba(148,163,184,' + (0.28 * (1 - Math.sqrt(d2) / 170)) + ')';
+                ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+              }
+            }
+          }
+          nodes.forEach((n) => {
+            ctx.fillStyle = 'rgba(' + n.c + ',.9)'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 6.283); ctx.fill();
+            const ph = ((clock + n.ping) % n.period) / n.period;            // 0..1 ping ring
+            if (ph < .35) {
+              const k = ph / .35;
+              ctx.strokeStyle = 'rgba(' + n.c + ',' + (0.5 * (1 - k)) + ')'; ctx.lineWidth = 1.2;
+              ctx.beginPath(); ctx.arc(n.x, n.y, n.r + k * 22, 0, 6.283); ctx.stroke();
+            }
+          });
+        }
+        draw();
+        if (!reduce) (function frame(now) {
+          const dt = Math.min((now - last) / 1000, .05); last = now;
+          if (!document.hidden) {
+            clock += dt;
+            nodes.forEach((n) => {
+              n.x += n.vx * dt * 60; n.y += n.vy * dt * 60;
+              if (n.x < 0 || n.x > W) n.vx *= -1; if (n.y < 0 || n.y > H) n.vy *= -1;
+            });
+            draw();
+          }
+          requestAnimationFrame(frame);
+        })(last);
+      }
+
+      // --- live fleet feed card ---------------------------------------------
+      const feed = document.getElementById('hf-feed');
+      if (feed) {
+        const EVENTS = [
+          ['EV', 'cyanPulse', 'MH12EV9041', 'Cell temp 48.2 °C while fast-charging', 'Derating queued'],
+          ['COLD-CHAIN', 'emeraldCommit', 'CONT-BLR-4419', 'Cargo −16.4 °C on NH-48', 'Driver SMS sent'],
+          ['WEARABLE', 'rose-300', 'S-48213', 'SpO₂ 88% with HR 154 bpm', 'Care team notified'],
+          ['FACTORY', 'amberSchema', 'PUNE-L4-M07', 'Spindle vibration 0.21 g over baseline', 'Ticket created'],
+          ['GRID', 'purple-300', 'ZONE-WEST-09', '142 inverters reporting 194 V sag', 'Event logged'],
+          ['WEARABLE', 'rose-300', 'band_A2F4', 'Offline for 2 days, 11,320 samples synced', 'Landed on right days'],
+          ['EV', 'cyanPulse', 'KA01EV3310', 'State of health dropped 1.2% this week', 'Added to service list'],
+          ['COLD-CHAIN', 'emeraldCommit', 'REEFER-DEL-882', 'Door open for 6 min', 'Dispatch alerted']
+        ];
+        let idx = 0, shown = [];
+        function row(e, born) {
+          const d = document.createElement('div');
+          d.className = 'p-2.5 rounded-xl bg-obsidian border border-borderHairline transition-all duration-500';
+          d.style.opacity = 0; d.style.transform = 'translateY(-8px)';
+          d.innerHTML = '<div class="flex items-center justify-between text-[10px]"><span class="text-' + e[1] + ' font-bold">' + e[0] + ' • ' + e[2] + '</span><span class="text-slate-500 hf-t">now</span></div>'
+            + '<div class="text-slate-200 text-[11px] mt-0.5">' + e[3] + '</div><div class="text-emeraldCommit text-[10px] mt-0.5">→ ' + e[4] + '</div>';
+          d.dataset.born = born;
+          requestAnimationFrame(() => { d.style.opacity = 1; d.style.transform = 'none'; });
+          return d;
+        }
+        function push() {
+          const e = EVENTS[idx++ % EVENTS.length];
+          feed.insertBefore(row(e, Date.now()), feed.firstChild);
+          while (feed.children.length > 4) feed.removeChild(feed.lastChild);
+        }
+        for (let k = 0; k < 3; k++) push();
+        if (!reduce) {
+          setInterval(() => { if (active()) push(); }, 2600);
+          setInterval(() => {
+            feed.querySelectorAll('[data-born]').forEach((d) => {
+              const s = Math.round((Date.now() - d.dataset.born) / 1000);
+              d.querySelector('.hf-t').textContent = s < 3 ? 'now' : s + 's ago';
+            });
+          }, 1000);
+        }
+
+        // KPIs + sparkline
+        const spark = document.getElementById('hf-spark'), sc = spark.getContext('2d');
+        let rate = 14000, devices = 12408, events = 412000000, series = Array.from({ length: 60 }, (_, i) => 14000 + Math.sin(i / 5) * 2200 + (Math.random() - .5) * 1800);
+        function sizeSpark() {
+          const r = spark.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+          spark.width = Math.max(100, r.width) * d; spark.height = Math.max(30, r.height) * d; sc.setTransform(d, 0, 0, d, 0, 0);
+        }
+        function drawSpark() {
+          const w = spark.width / (window.devicePixelRatio || 1), h = spark.height / (window.devicePixelRatio || 1);
+          sc.clearRect(0, 0, w, h);
+          const mn = Math.min(...series) * .9, mx = Math.max(...series) * 1.05;
+          const g = sc.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(245,158,11,.30)'); g.addColorStop(1, 'rgba(245,158,11,0)');
+          sc.beginPath();
+          series.forEach((v, i) => { const x = i / (series.length - 1) * w, y = h - (v - mn) / (mx - mn) * (h - 4) - 2; i ? sc.lineTo(x, y) : sc.moveTo(x, y); });
+          sc.strokeStyle = '#F59E0B'; sc.lineWidth = 1.6; sc.stroke();
+          sc.lineTo(w, h); sc.lineTo(0, h); sc.closePath(); sc.fillStyle = g; sc.fill();
+        }
+        function tickKpi() {
+          rate = Math.max(9000, Math.min(21000, rate + (Math.random() - .5) * 2200));
+          series.push(rate); series.shift();
+          events += rate; devices += Math.round((Math.random() - .45) * 6);
+          document.getElementById('hf-rate').textContent = fmt(rate);
+          document.getElementById('hf-events').textContent = (events / 1e6).toFixed(1) + 'M';
+          document.getElementById('hf-devices').textContent = fmt(devices);
+          document.getElementById('hf-age').textContent = (1 + Math.random() * 1.4).toFixed(1);
+          drawSpark();
+        }
+        sizeSpark(); window.addEventListener('resize', () => { sizeSpark(); drawSpark(); });
+        tickKpi();
+        if (!reduce) setInterval(() => { if (active()) tickKpi(); }, 1000);
+      }
+    })();
+
+    // Initial render
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSandbox();
+      selectVertical(location.hash === '#wearables' ? 'wearables' : 'ev');
+      if (location.hash === '#wearables') document.getElementById('verticals').scrollIntoView();
+    });
+  </script>
+</body>
+</html>
